@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toolroom PLM</title>
+<meta name="description" content="A product lifecycle system for small tool shops in which the tool is the product. It fills its own database from the folders you already have. Runs in the browser or as one Windows file; nothing is uploaded.">
+<meta name="theme-color" content="#17362c">
+<meta property="og:title" content="Toolroom PLM">
+<meta property="og:description" content="The tool is the product. A lifecycle system for small tool shops that fills its own database from the folders you already have.">
+<meta property="og:image" content="https://ajumenon.com/assets/toolroom-plm.jpg">
+<meta property="og:url" content="https://ajumenon.com/toolroom-plm/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://ajumenon.com/toolroom-plm/">
+<style>
+@font-face{font-family:"Archivo Variable";font-style:normal;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(fonts/archivo-latin-wdth-normal.woff2) format("woff2-variations")}
+@font-face{font-family:"IBM Plex Sans";font-weight:400;font-display:swap;src:url(fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:500;font-display:swap;src:url(fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-weight:600;font-display:swap;src:url(fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:400;font-display:swap;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-weight:500;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2")}
+:root{color-scheme:light dark;
+--paper:light-dark(#f3f0e7,#0e1512);--surface:light-dark(#fbfaf5,#151f1a);--raised:light-dark(#fff,#1c2922);--well:light-dark(#e9e5d8,#0a100d);
+--ink:light-dark(#1a231e,#e9ede6);--ink-2:light-dark(#46524a,#b4bfb6);--ink-3:light-dark(#667168,#88958b);
+--line:light-dark(rgb(26 35 30/.16),rgb(233 237 230/.14));--line-2:light-dark(rgb(26 35 30/.08),rgb(233 237 230/.07));
+--green:light-dark(#1f4a3d,#7cc7a6);--green-bg:light-dark(#1f4a3d,#2c6a57);--green-soft:light-dark(#dfe9e2,#1a2f27);
+--brass:light-dark(#7d5800,#e2b552);--brass-bg:#c8962e;--brass-soft:light-dark(#f3e6c6,#33290f);--on-brass:#1a1405;
+--side:light-dark(#17362c,#0a130f);--side-ink:#e4ebe5;--side-ink-2:#a8bbb0;--shadow:light-dark(rgb(26 35 30/.22),rgb(0 0 0/.6));
+--head:"Archivo Variable","Archivo","Segoe UI",system-ui,sans-serif;--body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+--w:1160px;--pad:max(5vw,18px)}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.55 var(--body);-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{margin:0;font-family:var(--head);font-weight:680;text-wrap:balance;letter-spacing:-.012em}
+h1{font-size:clamp(2.5rem,1.4rem + 4.6vw,4.6rem);line-height:1;font-stretch:112%;letter-spacing:-.025em}
+h2{font-size:clamp(1.8rem,1.3rem + 2vw,2.7rem);line-height:1.08;font-stretch:108%}
+h3{font-size:1.12rem;line-height:1.3}
+p,figure,ul,ol{margin:0}p{text-wrap:pretty}
+a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline}
+img{max-width:100%;height:auto;display:block}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--brass-bg) 75%,transparent);outline-offset:3px;border-radius:4px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.lead{font-size:clamp(1.1rem,1rem + .5vw,1.32rem);line-height:1.45;color:var(--ink-2)}
+.small{font-size:.875rem;color:var(--ink-3)}
+.label{font:500 .8125rem/1.2 var(--mono);color:var(--brass);text-transform:none;letter-spacing:.01em}
+/* bar */
+.bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:26px;min-height:60px;padding:0 var(--pad);background:var(--side);color:var(--side-ink);border-bottom:3px solid var(--brass-bg)}
+.brand{display:flex;align-items:center;gap:10px;font:680 1.05rem var(--head);font-stretch:108%;color:#fff;white-space:nowrap}.brand:hover{text-decoration:none}
+.bar nav{display:flex;gap:24px;margin-left:auto}.bar nav a{color:var(--side-ink-2);font-size:.94rem;white-space:nowrap}.bar nav a:hover{color:#fff;text-decoration:none}
+@media(max-width:880px){.bar nav{display:none}.bar .btn{margin-left:auto}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 22px;border-radius:6px;border:0;background:var(--brass-bg);color:var(--on-brass);font:600 1rem/1 var(--body);white-space:nowrap;cursor:pointer;transition:filter .15s,transform .15s}
+.btn:hover{filter:brightness(1.08);text-decoration:none}.btn:active{transform:translateY(1px)}
+.btn.green{background:var(--green-bg);color:#fff}.btn.line{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.bar .btn{min-height:38px;padding:0 16px;font-size:.92rem}
+/* bands */
+.band{padding:clamp(56px,8vw,112px) var(--pad)}
+.wrap{max-width:var(--w);margin-inline:auto}
+.head{display:grid;gap:14px;max-width:760px;margin-bottom:clamp(32px,4vw,52px)}
+.alt{background:var(--surface);border-block:1px solid var(--line-2)}
+.dark{background:var(--side);color:var(--side-ink);color-scheme:dark;--ink:#e9ede6;--ink-2:#b4bfb6;--ink-3:#88958b;--line:rgb(233 237 230/.16);--green:#7cc7a6;--brass:#e2b552;--raised:#1e4337;--surface:#1a3d32}
+.dark h2{color:#fff}
+.rule{position:relative;isolation:isolate}
+.rule::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(var(--line-2) 1px,transparent 1px) 0 0/100% 28px;-webkit-mask:linear-gradient(180deg,#000,transparent 70%);mask:linear-gradient(180deg,#000,transparent 70%)}
+/* hero */
+.hero{padding-top:clamp(40px,6vw,84px);padding-bottom:clamp(40px,5vw,72px)}
+.hero .grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,64px);align-items:center}
+@media(max-width:980px){.hero .grid{grid-template-columns:minmax(0,1fr)}}
+.hero h1{margin-top:14px}.hero h1 em{font-style:normal;color:var(--green)}
+.hero .lead{margin-top:20px;max-width:34ch}
+.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:22px;font:400 .875rem var(--mono);color:var(--ink-3)}
+.facts span::before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;background:var(--brass-bg);vertical-align:1px}
+/* title-block frame around screenshots */
+.frame{border:1px solid var(--line);border-radius:8px;background:var(--raised);box-shadow:0 30px 60px -34px var(--shadow);overflow:hidden}
+.frame .tb{display:flex;justify-content:space-between;gap:12px;padding:8px 14px;border-top:1px solid var(--line);font:400 .78rem var(--mono);color:var(--ink-3)}
+.frame .tb b{font-weight:500;color:var(--ink-2)}
+/* split */
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,72px);align-items:center}
+.split.flip>:first-child{order:2}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}.split.flip>:first-child{order:0}}
+.split .txt{display:grid;gap:16px}
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0;list-style:none;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--raised);overflow:hidden}
+.steps li{padding:22px 22px 24px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 -1px -1px 0}
+.steps .n{font:500 .8125rem var(--mono);color:var(--brass)}
+.steps b{display:block;margin:8px 0 6px;font:650 1.08rem var(--head)}
+.steps p{font-size:.94rem;color:var(--ink-2)}
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:clamp(20px,3vw,40px);margin-top:clamp(28px,4vw,44px)}
+.stat b{display:block;font:680 clamp(2.4rem,1.8rem + 2.2vw,3.5rem)/1 var(--head);font-stretch:108%;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.stat span{display:block;margin-top:8px;font-size:.94rem;color:var(--ink-2);max-width:26ch}
+/* query list */
+.q{display:grid;gap:10px;margin-top:6px}
+.q div{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:14px;align-items:baseline;font-size:.94rem;color:var(--ink-2)}
+.q code{font:500 .86rem var(--mono);padding:4px 9px;border-radius:5px;background:var(--well);color:var(--ink);white-space:nowrap}
+@media(max-width:520px){.q div{grid-template-columns:minmax(0,1fr)}.q code{white-space:normal;justify-self:start}}
+/* dots */
+.dots{display:grid;gap:12px;list-style:none;padding:0}
+.dots li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:12px;align-items:baseline}
+.dot{width:11px;height:11px;border-radius:50%;translate:0 1px}
+/* tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--raised)}
+.tiles div{padding:20px 22px 22px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 -1px -1px 0}
+.tiles h3{margin-bottom:6px}.tiles p{font-size:.94rem;color:var(--ink-2)}
+/* quotes */
+.quotes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:clamp(18px,2.4vw,28px)}
+.quote{padding:24px 24px 22px;border-left:3px solid var(--brass-bg);background:var(--raised);border-radius:0 8px 8px 0}
+.quote p{font:500 1.12rem/1.4 var(--head);color:var(--ink)}
+.quote cite{display:block;margin-top:14px;font:400 .82rem var(--mono);color:var(--ink-3);font-style:normal}
+/* downloads */
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.dl a{display:grid;gap:4px;align-content:start;padding:18px 20px;border:1px solid var(--line);border-radius:8px;background:var(--raised);color:var(--ink)}
+.dl a:hover{text-decoration:none;border-color:var(--brass-bg)}
+.dl a b{font:650 1.05rem var(--head)}.dl a span{font:400 .82rem var(--mono);color:var(--ink-3)}
+.dl a.main{background:var(--brass-bg);border-color:var(--brass-bg);color:var(--on-brass)}.dl a.main span{color:rgb(26 20 5/.75)}
+.note{margin-top:18px;padding:14px 18px;border-radius:8px;background:var(--surface);border:1px solid var(--line);font-size:.92rem;color:var(--ink-2)}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.links a{display:grid;gap:6px;align-content:start;padding:20px 22px;border:1px solid var(--line);border-radius:8px;background:var(--raised);color:var(--ink)}
+.links a:hover{text-decoration:none;border-color:var(--brass-bg)}
+.links b{font:650 1.08rem var(--head)}.links span{font-size:.92rem;color:var(--ink-2)}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;padding:26px var(--pad) 34px;border-top:1px solid var(--line);font-size:.875rem;color:var(--ink-3)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{.bar{display:none}.band{padding-block:22px}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#top"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="6" fill="#c8962e"/><path d="M6 8h20v5H6zM6 19h20v5H6z" fill="#17362c"/><path d="M9 13v6M23 13v6" stroke="#17362c" stroke-width="2.4"/><path d="M14 13h4v3.2h-4z" fill="#17362c"/></svg>Toolroom PLM</a>
+  <nav><a href="#scan">Folder scan</a><a href="#find">Search</a><a href="#trust">Trust</a><a href="#research">Research</a><a href="#learn">Learn</a><a href="#download">Download</a></nav>
+  <a class="btn" href="app/">Open the app</a>
+</header>
+<main id="top">
+
+<section class="band hero rule"><div class="wrap grid">
+  <div>
+    <p class="label">Product lifecycle for small tool shops</p>
+    <h1>The <em>tool</em> is the product.</h1>
+    <p class="lead">Point it at the folders you already have. It builds a searchable record of every tool you ever quoted, built and tried out.</p>
+    <div class="acts"><a class="btn" href="app/">Open the app</a><a class="btn line" href="#download">Download for Windows</a></div>
+    <div class="facts"><span>free and open source</span><span>nothing is uploaded</span><span>no installation</span></div>
+  </div>
+  <figure class="frame"><img src="img/tool.webp" width="1440" height="900" alt="Record of tool V-2305 with the part model, its values with their sources, and the performance and difficulty scores">
+    <div class="tb"><span><b>V-2305</b> U-profil · progressive die · DP600 1.5 mm</span><span>demo company</span></div></figure>
+</div></section>
+
+<section class="band alt" id="scan"><div class="wrap">
+  <div class="head"><p class="label">The database fills itself</p><h2>Choose a folder. Get a tool database.</h2>
+    <p class="lead">No structure to define first and no data entry. The scan only reads; nothing in your folders is moved, renamed or changed.</p></div>
+  <ol class="steps">
+    <li><span class="n">01</span><b>Finds the projects</b><p>Numbered sub-folders, one folder per tool, or loose files that share a number. Any convention, mixed over the years.</p></li>
+    <li><span class="n">02</span><b>Reads the files</b><p>Text of PDF, Word, Excel and e-mail. Geometry of STEP and DXF: thickness, bends, holes, flat pattern.</p></li>
+    <li><span class="n">03</span><b>Sorts them</b><p>33 document types, from quotation to tryout report, recognised in English, Swedish and German.</p></li>
+    <li><span class="n">04</span><b>Builds the records</b><p>Tool, part, stations, bill of materials, quotation, tryout loops, maintenance, lessons.</p></li>
+  </ol>
+  <div class="stats">
+    <div class="stat"><b>303</b><span>files in the demo company, in three folder conventions</span></div>
+    <div class="stat"><b>13</b><span>tools found and filled in</span></div>
+    <div class="stat"><b>27</b><span>lessons collected from tryouts and repairs</span></div>
+    <div class="stat"><b>0</b><span>files left for a person to sort</span></div>
+  </div>
+  <p class="small" style="margin-top:18px">Figures from the invented demo company that ships with the app. A real drive will leave some files in the review queue; each correction can become a rule.</p>
+</div></section>
+
+<section class="band" id="find"><div class="wrap split">
+  <div class="txt"><p class="label">Search</p><h2>Find by part, feature, function and problem.</h2>
+    <p class="lead">One box over tools, parts, files and lessons. A word also finds its Swedish and German trade terms.</p>
+    <div class="q">
+      <div><code>springback dp600</code><span>also finds "återfjädring"</span></div>
+      <div><code>type:tool bends:>=2 t:1..2</code><span>features measured in the STEP model</span></div>
+      <div><code>op:hem problem:crack</code><span>by operation and by problem met</span></div>
+      <div><code>is:superseded</code><span>old revisions still lying around</span></div>
+    </div></div>
+  <figure class="frame"><img src="img/search.webp" width="1440" height="900" loading="lazy" alt="Search results for springback dp600 with facets for record type, problem, material and customer">
+    <div class="tb"><span><b>Search</b> with facets and counts</span><span>BM25 · EN / SV / DE</span></div></figure>
+</div></section>
+
+<section class="band alt"><div class="wrap split flip">
+  <div class="txt"><p class="label">Reuse</p><h2>Similar tools, and how they went.</h2>
+    <p class="lead">Every tool lists its nearest earlier tools with price, hours and tryout loops. Beside each stands its performance, because a design that needed four loops is not one to copy.</p>
+    <p class="small">Drop a customer's STEP file into the new-inquiry assistant and the same list appears before you have quoted anything.</p></div>
+  <figure class="frame"><img src="img/similar.webp" width="1440" height="900" loading="lazy" alt="Similar tools of V-2305 with similarity, compared attributes and performance, and estimates of price, hours and tryout loops">
+    <div class="tb"><span><b>Similar tools</b> · Gower's coefficient</span><span>estimates with range and cases</span></div></figure>
+</div></section>
+
+<section class="band" id="trust"><div class="wrap split">
+  <div class="txt"><p class="label">Trust</p><h2>Every number can be opened.</h2>
+    <p class="lead">A database that fills itself is only useful if you can check it.</p>
+    <ul class="dots">
+      <li><span class="dot" style="background:#2f6f97"></span><span><b>Read from a file.</b> Click to see which one.</span></li>
+      <li><span class="dot" style="background:#c8962e"></span><span><b>Computed from geometry.</b> Thickness, bends and holes measured in the model.</span></li>
+      <li><span class="dot" style="background:#1f7a52"></span><span><b>Entered by a person.</b> Never overwritten by a scan.</span></li>
+    </ul>
+    <p class="small">Each file shows why it was classified as it was. Each score opens into the rules that produced it.</p></div>
+  <figure class="frame"><img src="img/why.webp" width="1440" height="900" loading="lazy" alt="Side panel of a STEP file with its 3D view and the evidence for its classification as a tool design model">
+    <div class="tb"><span><b>Why "Tool design model"</b></span><span>evidence, weight by weight</span></div></figure>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <div class="head"><p class="label">For the daily work</p><h2>More than an archive.</h2></div>
+  <div class="tiles">
+    <div><h3>New-inquiry assistant</h3><p>Features from the STEP file, similar tools, estimates, the press that fits and the lessons to read first.</p></div>
+    <div><h3>Tryout log and lessons</h3><p>Loop by loop: problem, cause, action, solved. Lessons are collected from it automatically.</p></div>
+    <div><h3>Lifecycle board</h3><p>From inquiry to production by drag and drop. Each tool shows which documents it still lacks for its phase.</p></div>
+    <div><h3>Maintenance</h3><p>Stroke counter, downtime, regrind due dates and the components that fail most.</p></div>
+    <div><h3>Quotation log</h3><p>Hit rate, value won and lost, reasons for losing. Lost quotations stay as cases.</p></div>
+    <div><h3>Housekeeping</h3><p>Superseded revisions, "final_final" names, duplicates, and a model and a drawing that disagree.</p></div>
+    <div><h3>Engineering tools</h3><p>Feasibility check of every part model, a quick FEM check of a punching operation, nine calculators with sources.</p></div>
+    <div><h3>Checklists and passport</h3><p>Quotation review, design review, tryout, hand-over, and a tool passport to print.</p></div>
+    <div><h3>Other industries</h3><p>Profiles for injection moulds and general products. A new industry is a profile, not a new program.</p></div>
+  </div>
+</div></section>
+
+<section class="band dark" id="research"><div class="wrap">
+  <div class="head"><p class="label">Built on research</p><h2>What tool makers told researchers.</h2>
+    <p class="lead">Interview studies at Swedish stamping tool makers describe the problem. Each function of the program answers one finding.</p></div>
+  <div class="quotes">
+    <div class="quote"><p>"Only available in the minds of the designers involved."</p><cite>On knowledge of earlier projects. None of six companies used a PDM system. Jonsson, Stolt, Elgh 2020</cite></div>
+    <div class="quote"><p>"An extra test loop can cost the entire profit margin of a project."</p><cite>Projects ran 1 to 6 test loops. Jonsson, Stolt, Elgh 2020</cite></div>
+    <div class="quote"><p>"If the designer is not aware that a tool that could be interesting exists, reuse is not going to happen."</p><cite>Jonsson, Stolt, Elgh 2021</cite></div>
+  </div>
+  <p style="margin-top:28px"><a class="btn" href="https://github.com/ajus00/toolroom-plm/blob/main/docs/RESEARCH.md">Read the research basis</a></p>
+</div></section>
+
+<section class="band" id="learn"><div class="wrap">
+  <div class="head"><p class="label">Learn</p><h2>Understand it, then teach it.</h2></div>
+  <div class="links">
+    <a href="https://github.com/ajus00/toolroom-plm/blob/main/docs/WORKING_PRINCIPLE.md"><b>Working principle</b><span>How the scan, the classification, the search, the similarity and the scores work, with formulas and examples.</span></a>
+    <a href="https://github.com/ajus00/toolroom-plm/blob/main/docs/TEACHING.md"><b>Course with exercises</b><span>Eight exercises on the demo company with expected results, a quiz and notes for the teacher.</span></a>
+    <a href="https://github.com/ajus00/toolroom-plm/blob/main/docs/RESEARCH.md"><b>Research basis</b><span>The sources, which function answers which finding, and what is not yet backed by evidence.</span></a>
+    <a href="https://github.com/ajus00/toolroom-plm"><b>Source code</b><span>MIT licence. TypeScript and Go, with unit tests and browser tests.</span></a>
+  </div>
+</div></section>
+
+<section class="band alt" id="download"><div class="wrap">
+  <div class="head"><p class="label">Get it</p><h2>One web page, or one file.</h2>
+    <p class="lead">The desktop program reads your folders directly and keeps its database in one file on your computer. It makes no connection to the internet.</p></div>
+  <div class="dl">
+    <a class="main" href="https://github.com/ajus00/toolroom-plm/releases/latest/download/ToolroomPLM-windows-x64.exe"><b>Windows</b><span>ToolroomPLM-windows-x64.exe · 13 MB</span></a>
+    <a href="app/"><b>In the browser</b><span>nothing to download · best in Chrome or Edge</span></a>
+    <a href="https://github.com/ajus00/toolroom-plm/releases/latest"><b>macOS and Linux</b><span>all files of the latest release</span></a>
+  </div>
+  <p class="note">The Windows file is not code-signed, so Windows may show "Windows protected your PC" the first time. Choose "More info" and then "Run anyway". To keep program and data together, for example on a shared drive, put the file in a folder of its own: if a database lies beside it, the program uses that one.</p>
+</div></section>
+
+</main>
+<footer class="foot"><span>Toolroom PLM 1.0.0 · MIT licence · Aju Sukumaran Menon, Jönköping University</span><span><a href="https://ajumenon.com/projects/">More projects</a> · <a href="https://github.com/ajus00/toolroom-plm">GitHub</a></span></footer>
+</body>
+</html>

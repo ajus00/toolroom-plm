@@ -1,0 +1,11 @@
+# build and test outputs
+node_modules/
+web/dist/
+dist/
+__pycache__/
+*.pyc
+# the desktop program embeds a copy of the built web app; binaries are attached to releases
+desktop/web/
+desktop/*.syso
+desktop/*.exe
+.DS_Store

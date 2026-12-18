@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "Toolroom PLM"
+abstract: "A product lifecycle system for small tool shops in which the tool is the product. It fills its own database from the folders a company already has, classifies every file with visible evidence, and makes earlier tools findable by part, feature, function and problem, with similarity, difficulty and performance scores that can be opened and read. Available as a web app that runs fully in the browser and as a single-file desktop program."
+authors:
+  - name: "Aju Sukumaran Menon"
+    affiliation: "Jönköping University"
+version: "1.0.0"
+date-released: "2026-12-18"
+license: "MIT"
+repository-code: "https://github.com/ajus00/toolroom-plm"
+url: "https://ajumenon.com/toolroom-plm/"
+keywords:
+  - product lifecycle management
+  - small and medium-sized enterprises
+  - sheet metal forming
+  - stamping tools
+  - progressive dies
+  - knowledge reuse
+  - case-based reasoning
+  - document classification
+  - local-first software
+references:
+  - type: article
+    title: "A Framework for Knowledge Reuse in Sheet Metal Forming Tooling Design: From Tacit Expertise to Data-Driven Decision"
+    authors:
+      - family-names: "Menon"
+        given-names: "Aju Sukumaran"
+      - family-names: "Stolt"
+        given-names: "Roland"
+      - family-names: "Elgh"
+        given-names: "Fredrik"
+      - family-names: "Jonsson"
+        given-names: "Karl-Johan"
+    journal: "Metals"
+    volume: 16
+    issue: 9
+    start: 1043
+    year: 2026
+    doi: "10.3390/met16091043"

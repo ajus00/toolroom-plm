@@ -1,0 +1,13 @@
+{
+  "name": "Toolroom PLM",
+  "short": "toolroom-plm",
+  "version": "1.0.0",
+  "released": "2026-12-18",
+  "repo": "https://github.com/ajus00/toolroom-plm",
+  "website": "https://ajumenon.com/toolroom-plm/",
+  "app": "https://ajumenon.com/toolroom-plm/app/",
+  "download_base": "https://github.com/ajus00/toolroom-plm/releases/latest/download/",
+  "author": "Aju Sukumaran Menon",
+  "affiliation": "Jönköping University",
+  "license": "MIT"
+}
