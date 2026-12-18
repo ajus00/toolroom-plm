@@ -77,7 +77,7 @@ The engines of the [Sheet Metal Feasibility Checker](https://github.com/ajus00/s
 
 ## Build and test
 
-Needs Node 22 and Go 1.22.
+Needs Node 22 and Go 1.22 or newer (built and tested with Go 1.24).
 
 ```bash
 cd web

@@ -18,7 +18,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "1.24"
       - name: Windows icon and version info
         continue-on-error: true
         working-directory: desktop
