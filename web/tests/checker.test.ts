@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { analyseStep, stepHeader } from '../src/engines/checker';
 
-const S = '/home/user/ajus00/sheet-metal-feasibility-checker/samples/';
+// Sample parts kept in the repository, so the test runs anywhere.
+const S = fileURLToPath(new URL('../../tools/demo-parts/', import.meta.url));
 const expected: Record<string, number> = { 'l-bracket': 97, 'u-channel': 80, 'z-bracket': 100, 'flat-plate': 90, 'drawn-cup': 91, tray: 55 };
 
 describe('feasibility checker bridge', () => {
