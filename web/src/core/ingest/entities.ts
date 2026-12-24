@@ -322,3 +322,101 @@ export function findTerms<T extends Operation | Problem>(text: string, defs: T[]
   }
   return out;
 }
+
+// ---------------------------------------------------------------- facts a manager plans with
+
+/** The quotation's own number, from the line that names it ("Offertnummer: Q24-031"). */
+export function findQuoteNo(text: string): string | undefined {
+  const m = /(?:offertnummer|offertnr|offert\s?nr|quotation\s?(?:no|number|nr)|quote\s?(?:no|number|nr)|angebotsnummer|angebots?\s?nr)\.?\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\-_/.]{2,24})/i.exec(text);
+  if (!m) return undefined;
+  const v = m[1].replace(/[.,]+$/, '');
+  return /\d/.test(v) ? v.toUpperCase() : undefined;
+}
+
+/** "Leveranstid: 14 veckor efter order", "Delivery time 16 weeks", "Lieferzeit 12 Wochen". */
+export function findLeadWeeks(text: string): number | undefined {
+  const m = /(?:leveranstid|delivery time|lead time|lieferzeit|ledtid)[^0-9\n]{0,20}(\d{1,2})\s?(?:veckor|vecka|weeks|week|wochen|woche)/.exec(fold(text));
+  if (!m) return undefined;
+  const v = +m[1];
+  return v >= 1 && v <= 80 ? v : undefined;
+}
+
+/** "Leverans vecka 28", "Delivery week 28", "Lieferung KW 28". */
+export function findDeliveryWeek(text: string): number | undefined {
+  const m = /(?:leverans|delivery|lieferung|liefertermin)\s?(?:i\s)?(?:vecka|v\.|week|wk|kw|woche)\s?(\d{1,2})(?!\d)/.exec(fold(text));
+  if (!m) return undefined;
+  const v = +m[1];
+  return v >= 1 && v <= 53 ? v : undefined;
+}
+
+/** Monday to Friday: the Friday of an ISO week, as the day a "delivery week" ends. */
+export function isoWeekFriday(year: number, week: number): string {
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const monday = new Date(jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 86400000 + (week - 1) * 7 * 86400000);
+  return new Date(monday.getTime() + 4 * 86400000).toISOString().slice(0, 10);
+}
+
+/** The first Friday of that week number on or after a date (an order confirmation names no year). */
+export function deliveryWeekDate(week: number, after: string): string {
+  const y = +after.slice(0, 4);
+  const a = isoWeekFriday(y, week);
+  return a >= after ? a : isoWeekFriday(y + 1, week);
+}
+
+/** "Garanterad livslängd: 1 000 000 slag", "Guaranteed tool life: 1 000 000 strokes". */
+export function findLifeStrokes(text: string): number | undefined {
+  const m = /(?:garanterad livslangd|guaranteed tool life|guaranteed life|garantierte standmenge|standmenge|tool life|livslangd)[^0-9\n]{0,20}(\d[\d \u00a0.,']{2,14})\s?(?:slag|strokes|hub|hube|stanzungen)/.exec(fold(text).replace(/\u00a0/g, ' '));
+  if (!m) return undefined;
+  const v = parseAmount(m[1].replace(/[.,]$/, ''));
+  return v !== null && v >= 1000 && v <= 1e9 ? Math.round(v) : undefined;
+}
+
+/** The designer a document names on a line of its own ("Konstruktör: L. Demosson"). */
+export function findDesigner(text: string): string | undefined {
+  const m = /(?:^|\n)\s*(?:ansvarig\s+konstrukt[oö]r|verktygskonstrukt[oö]r|konstrukt[oö]r|responsible designer|tool designer|designer|konstrukteur)\s*[:=]\s*([^\n,;]{2,40})/i.exec(text);
+  if (!m) return undefined;
+  const v = m[1].trim().replace(/\s{2,}.*$/, '').replace(/[.]$/, '');
+  return v.length >= 2 && !/^\d+$/.test(v) ? v : undefined;
+}
+
+/** What a set-up sheet says: press, shut height, stroke rate and lubrication. */
+export function findSetup(text: string): { press?: string; shutH?: number; spm?: number; lube?: string } | undefined {
+  const f = fold(text);
+  const out: { press?: string; shutH?: number; spm?: number; lube?: string } = {};
+  let m = /(?:slutenhojd|shut height|closed height|einbauhohe|werkzeugeinbauhohe)[^0-9\n]{0,14}(\d{2,4})(?:[.,]\d)?\s?mm/.exec(f);
+  if (m) out.shutH = +m[1];
+  m = /(?:slagtal|stroke rate|strokes per minute|hubzahl)[^0-9\n]{0,14}(\d{1,4})/.exec(f);
+  if (m && +m[1] > 0 && +m[1] <= 2000) out.spm = +m[1];
+  let r = /(?:^|\n)\s*press(?:e)?\s*[:=]\s*([^\n]{2,40})/i.exec(text);
+  if (r) { const v = r[1].split(/[.;]\s/)[0].trim().replace(/[.]$/, ''); if (v.length >= 2) out.press = v; }
+  r = /(?:^|\n)\s*(?:sm[oö]rjning|sm[oö]rjmedel|lubrication|lubricant|schmierung|schmierstoff)\s*[:=]\s*([^\n]{2,40})/i.exec(text);
+  if (r) { const v = r[1].split(/[.;]\s/)[0].trim().replace(/[.]$/, ''); if (v.length >= 2) out.lube = v; }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The operations line of a strip layout, in station order ("Operationer: Pilothål, hålning, ..."). */
+export function findStationOps(text: string, ops: Operation[]): { op: string; name: string }[] | undefined {
+  const m = /(?:^|\n)\s*(?:operationer|operationsf[oö]ljd|operations|station sequence|sequence of operations|arbeitsfolge|stufenfolge)\s*[:=]\s*([^\n]{6,400})/i.exec(text);
+  if (!m) return undefined;
+  const pieces = m[1].split(/[,;]|\s-\s|→|->/).map(s => s.trim().replace(/[.]$/, '')).filter(s => s.length >= 2 && s.length <= 60);
+  if (pieces.length < 2) return undefined;
+  return pieces.slice(0, 40).map(name => ({ op: findTerms(name, ops)[0] || '', name }));
+}
+
+const CHANGE_DOC = /andringsbegaran|andringsorder|andringsmeddelande|change request|engineering change|change order|anderungsantrag|anderungsmitteilung|\b(ecr|eco|ecn)\b/;
+
+/** The body of a change request: what changes, the delay it causes and the revision it leads to. */
+export function findChange(name: string, text: string): { desc?: string; weeks?: number; revTo?: string } | undefined {
+  if (!CHANGE_DOC.test(fold(name + ' ' + text.slice(0, 400)))) return undefined;
+  const out: { desc?: string; weeks?: number; revTo?: string } = {};
+  const f = fold(text);
+  const w = /(?:ledtid|lead time|forsening|delay|verzogerung|lieferzeit|leveranstid|tar)[^0-9\n]{0,16}(\d{1,2})\s?(?:veckor|vecka|weeks|week|wochen|woche)/.exec(f);
+  if (w && +w[1] >= 1 && +w[1] <= 60) out.weeks = +w[1];
+  const revs = [...text.matchAll(/\brev(?:ision)?\.?\s?([A-Z]{1,2}|\d{1,2})\b/g)].map(m => m[1]);
+  if (revs.length) out.revTo = revs.sort((a, b) => revRank(b) - revRank(a))[0];
+  // what changes: the sentences that are not the heading, the price or the lead time
+  const lines = text.split(/\r?\n+/).map(l => l.trim()).filter(l => l.length >= 12 && l.length <= 400);
+  const body = lines.filter(l => !CHANGE_DOC.test(fold(l).slice(0, 40)) && !/^(kostnad|cost|pris|price|kosten|preis|ledtid|lead time|datum|date)\b/.test(fold(l)));
+  if (body.length) out.desc = body.slice(0, 4).join(' ').slice(0, 400);
+  return Object.keys(out).length ? out : undefined;
+}

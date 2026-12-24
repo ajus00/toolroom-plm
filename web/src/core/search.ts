@@ -15,7 +15,7 @@ import type { Db } from './db';
 import type { FileRec, ID, Item, Lesson, Part } from './types';
 import { fold, nameTokens, textTokens } from './text';
 import { confidenceLabel } from './ingest/classify';
-import { difficulty, performance as toolPerformance } from './scoring';
+import { asOf, deliveryState, difficulty, openIssues, performance as toolPerformance } from './scoring';
 
 export type DocType = 'item' | 'part' | 'file' | 'lesson';
 
@@ -41,6 +41,8 @@ export interface Clause {
   op?: '>' | '>=' | '<' | '<=' | '=' | '..';
   a?: number;
   b?: number;
+  /** a filter on a number whose value is not a number ("t:thick"): reported, not applied */
+  bad?: boolean;
 }
 
 export interface SearchResult {
@@ -52,6 +54,8 @@ export interface SearchResult {
   expanded: { term: string; also: string[]; how: 'synonym' | 'prefix' | 'spelling' }[];
   relaxed: boolean;
   unknown: string[];
+  /** filters that were typed but could not be applied */
+  ignored: string[];
   ms: number;
 }
 
@@ -64,7 +68,8 @@ const ALIAS: Record<string, string> = {
   tool: 'tooltype', tooltype: 'tooltype', tag: 'tag', year: 'year', ar: 'year', src: 'src', source: 'src', conf: 'conf', perf: 'perf', performance: 'perf',
   diff: 'diff', difficulty: 'diff', drawn: 'drawn', origin: 'origin', impact: 'impact',
   t: 'thickness', thickness: 'thickness', tjocklek: 'thickness', rm: 'rm', bends: 'bends', bockar: 'bends', holes: 'holes', hal: 'holes', minhole: 'minHole',
-  st: 'stations', stations: 'stations', steg: 'stations', stripw: 'stripW', width: 'stripW', pitch: 'pitch', kn: 'pressKN', press: 'pressKN', force: 'pressKN',
+  st: 'stations', stations: 'stations', steg: 'stations', stripw: 'stripW', width: 'stripW', pitch: 'pitch', kn: 'pressKN', force: 'pressKN', press: 'press',
+  designer: 'designer', konstruktor: 'designer', by: 'designer',
   price: 'price', pris: 'price', dfm: 'dfm', loops: 'loops', strokes: 'strokes', size: 'size', l: 'partL', w: 'partW', length: 'partL', hours: 'hours', score: 'perfScore',
 };
 const NUMERIC = new Set(['thickness', 'rm', 'bends', 'holes', 'minHole', 'stations', 'stripW', 'pitch', 'pressKN', 'price', 'dfm', 'loops', 'strokes', 'size', 'partL', 'partW', 'hours', 'perfScore', 'diffScore', 'year']);
@@ -81,14 +86,16 @@ export function parseQuery(q: string): Clause[] {
     const value = quoted ? m[3] : m[4];
     if (!value) continue;
     if (rawField && ALIAS[rawField]) {
-      const field = ALIAS[rawField];
+      let field = ALIAS[rawField];
+      // "press:>800" is the force in kN, "press:P2" is the press by name
+      if (field === 'press' && /^(>=|<=|>|<|=)?\d+(?:[.,]\d+)?(\.\.\d+(?:[.,]\d+)?)?$/.test(value)) field = 'pressKN';
       if (NUMERIC.has(field)) {
         const v = value.replace(',', '.');
         const range = /^(-?\d+(?:\.\d+)?)\.\.(-?\d+(?:\.\d+)?)$/.exec(v);
         const cmp = /^(>=|<=|>|<|=)?(-?\d+(?:\.\d+)?)$/.exec(v);
         if (range) { out.push({ kind: 'num', neg, field, text: value, op: '..', a: +range[1], b: +range[2] }); continue; }
         if (cmp) { out.push({ kind: 'num', neg, field, text: value, op: (cmp[1] as Clause['op']) || '=', a: +cmp[2] }); continue; }
-        if (field !== 'year') continue;
+        if (field !== 'year') { out.push({ kind: 'num', neg, field, text: m[2] + ':' + value, bad: true }); continue; }
       }
       out.push({ kind: 'facet', neg, field, text: value });
       continue;
@@ -181,6 +188,7 @@ export class SearchIndex {
     const fs = (...v: (string | number | undefined | false)[]) => v.filter(Boolean).map(String);
     const itemNo = new Map<ID, Item>();
     for (const it of db.items.values()) itemNo.set(it.id, it);
+    const today = asOf(db).day;
 
     // ---- tools
     for (const it of db.items.values()) {
@@ -198,8 +206,15 @@ export class SearchIndex {
       for (const m of it.maint) { add(m.component, 0.8); add(m.cause, 0.8); add(m.action, 0.6); }
       for (const b of it.bom) { add(b.name, 0.5); add(b.article, 0.6, true); add(b.supplier, 0.4); }
       for (const s of it.stations) add(s.desc, 0.5);
-      for (const c of it.changes) add(c.title, 0.8);
+      for (const c of it.changes) { add(c.title, 0.8); add(c.desc, 0.5); addId(c.no, 1.5); }
       for (const q of it.quotes) addId(q.no, 2);
+      const designer = typeof it.attrs.designer === 'string' ? it.attrs.designer : undefined;
+      const presses = [...new Set([typeof it.attrs.press === 'string' ? it.attrs.press : '', ...it.tryouts.map(t => t.press || '')].filter(Boolean))];
+      add(designer, 1.5); for (const pr of presses) add(pr, 1, true);
+      // trade names of the sheet material ("docol 600" finds a DP600 tool)
+      if (mat) for (const k of p.materials.find(x => x.id === mat)?.kw || []) add(k, 0.8, true);
+      const dstate = deliveryState(it, today);
+      const openI = openIssues(it).length, openC = it.changes.filter(c => c.status === 'requested').length;
       const nums: Record<string, number> = {};
       for (const k of Object.keys(it.attrs)) { const v = it.attrs[k]; if (typeof v === 'number') nums[k] = v; }
       nums.loops = it.tryouts.length;
@@ -215,8 +230,10 @@ export class SearchIndex {
         facets: {
           type: ['item'], customer: fs(it.customer), material: fs(mat), family: fs(mat && matFamily.get(mat)), phase: [it.phase], tooltype: fs(it.type), op: it.ops, problem: [...problems], tag: it.tags,
           year: fs(year && String(year)), src: fs(it.src), perf: fs(perf?.label.toLowerCase()), diff: [diff.label.toLowerCase()], drawn: fs(typeof it.attrs.drawn === 'string' && it.attrs.drawn),
-          has: fs(it.quotes.length > 0 && 'quote', it.tryouts.length > 0 && 'tryout', it.maint.length > 0 && 'maintenance', it.bom.length > 0 && 'bom', it.changes.length > 0 && 'changes', parts.some(x => x.feat) && 'model'),
-          is: fs(it.pinned && 'pinned', it.archived && 'archived', it.by === 'user' && 'manual'),
+          has: fs(it.quotes.length > 0 && 'quote', it.tryouts.length > 0 && 'tryout', it.maint.length > 0 && 'maintenance', it.bom.length > 0 && 'bom', it.changes.length > 0 && 'changes', parts.some(x => x.feat) && 'model',
+            openI > 0 && 'openissue', openC > 0 && 'openchange', it.quotes.some(q => q.actualCost || q.actualHours) && 'postcalc'),
+          is: fs(it.pinned && 'pinned', it.archived && 'archived', it.by === 'user' && 'manual', dstate.state === 'late' && 'late', dstate.state === 'risk' && 'behind', dstate.state === 'soon' && 'due'),
+          designer: fs(designer), press: presses,
         },
         nums, date: it.end || it.updated, boost: 1.3, hay: fold(`${it.number} ${it.name} ${it.customer || ''}`),
       });
@@ -347,6 +364,7 @@ export class SearchIndex {
     interface TermSet { clause: Clause; lists: { p: Posting; weight: number; word: string }[] }
     const sets: TermSet[] = [];
     const negLists: Posting[] = [];
+    const ignored = clauses.filter(c => c.bad).map(c => c.text);
     const textClauses = clauses.filter(c => c.kind === 'term' || c.kind === 'phrase');
     textClauses.forEach((c, ci) => {
       const isLast = ci === textClauses.length - 1 && !/\s$/.test(q);
@@ -354,7 +372,11 @@ export class SearchIndex {
       const compact = fold(c.text).replace(/[^a-z0-9]+/g, '');
       const all = [...new Set(c.kind === 'term' && compact.length >= 3 && words.length > 1 ? [...words, compact] : words)];
       if (c.neg) { for (const w of all) { const p = this.post.get(w); if (p) negLists.push(p); } return; }
+      // a number typed with its dashes ("V-2305", "Q24-031") is one thing: when the index knows it whole, that is the match
+      if (c.kind === 'term' && words.length > 1 && compact.length >= 3 && this.post.has(compact)) { sets.push({ clause: c, lists: [{ p: this.post.get(compact)!, weight: 1.2, word: compact }] }); return; }
       for (const w of words) {
+        // a single letter is not indexed ("250 t" is searched as 250)
+        if (w.length < 2 && !/\d/.test(w) && words.length + textClauses.length > 1) continue;
         const lists: TermSet['lists'] = [];
         const exact = this.post.get(w);
         if (exact) lists.push({ p: exact, weight: 1, word: w });
@@ -378,7 +400,7 @@ export class SearchIndex {
 
     // ---- filters
     const facetClauses = clauses.filter(c => c.kind === 'facet');
-    const numClauses = clauses.filter(c => c.kind === 'num');
+    const numClauses = clauses.filter(c => c.kind === 'num' && !c.bad);
     for (const c of facetClauses) if (c.field === 'type' && !c.neg) { const t = TYPE_WORD[fold(c.text)]; if (t) typeFilter.add(t); }
     const facetOk = (d: Doc): boolean => {
       if (typeFilter.size && !typeFilter.has(d.type)) return false;
@@ -387,7 +409,9 @@ export class SearchIndex {
         const want = fold(c.text);
         const vals = d.facets[c.field!] || [];
         let ok = false;
-        for (const v of vals) { const fv = fold(v); if (fv === want || fv.startsWith(want) || fold(this.label(c.field!, v)).includes(want)) { ok = true; break; } }
+        // is: and has: are switches and match whole (is:late is not is:latest); names match from their start or inside their label
+        const whole = c.field === 'is' || c.field === 'has';
+        for (const v of vals) { const fv = fold(v); if (fv === want || (!whole && (fv.startsWith(want) || fv.includes(want) && c.field === 'press' || fold(this.label(c.field!, v)).includes(want)))) { ok = true; break; } }
         if (ok === c.neg) return false;
       }
       for (const c of numClauses) {
@@ -473,7 +497,7 @@ export class SearchIndex {
     const facets: SearchResult['facets'] = {};
     for (const f of wanted) facets[f] = [...facetCount.get(f)!.entries()].sort((a, b2) => b2[1] - a[1]).slice(0, 14);
     const total = hits.length;
-    return { hits: hits.slice(0, opts.limit || 200), total, byType, facets, clauses, expanded, relaxed, unknown, ms: Math.round((performance_now() - t0) * 10) / 10 };
+    return { hits: hits.slice(0, opts.limit || 200), total, byType, facets, clauses, expanded, relaxed, unknown, ignored, ms: Math.round((performance_now() - t0) * 10) / 10 };
   }
 }
 
@@ -490,5 +514,7 @@ export const QUERY_HELP: { ex: string; what: string }[] = [
   { ex: 'op:hem problem:crack', what: 'by forming operation and by problem met' },
   { ex: 'cat:quote customer:alfa year:2024', what: 'quotations for one customer in one year' },
   { ex: 'is:superseded', what: 'old revisions; also is:duplicate, is:missing, is:review, is:unassigned' },
+  { ex: 'is:late', what: 'tools past their delivery date; also is:behind, is:due, has:openissue, has:openchange' },
+  { ex: 'designer:demosson press:P2', what: 'by responsible designer and by press; press:>800 is the force in kN' },
   { ex: 'bracket -beta', what: 'a minus excludes a word or a filter' },
 ];

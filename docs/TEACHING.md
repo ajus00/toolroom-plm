@@ -1,6 +1,6 @@
 # Toolroom PLM: course with exercises
 
-A hands-on course in eight exercises on an invented tool shop, "Demo Verktyg AB". It can be done alone in about 90 minutes or taught in two 45-minute sessions. Every exercise has an expected result. The expected results are checked against the real program by an automated browser test (`web/tests/e2e/course.mjs`, 37 checks), so the course and the program cannot drift apart.
+A hands-on course in nine exercises on an invented tool shop, "Demo Verktyg AB". It can be done alone in about 100 minutes or taught in two 50-minute sessions. Every exercise has an expected result. The expected results are checked against the real program by an automated browser test (`web/tests/e2e/course.mjs`, 47 checks), so the course and the program cannot drift apart.
 
 **For:** tool designers, project managers and owners of small tool shops; engineering students in product development and production.
 
@@ -15,7 +15,8 @@ A hands-on course in eight exercises on an invented tool shop, "Demo Verktyg AB"
 5. read a similarity score, its coverage and an estimate, and say when not to trust them;
 6. calculate the difficulty and performance scores by hand;
 7. prepare a quotation from similar tools in ten minutes;
-8. keep a tool record alive through tryout and production.
+8. keep a tool record alive through tryout and production;
+9. see which tools are late, what waits for a decision, and what a finished tool earned.
 
 ---
 
@@ -27,7 +28,7 @@ A hands-on course in eight exercises on an invented tool shop, "Demo Verktyg AB"
 
 **The principle of the program.** Read the folders that exist; show the reason for every conclusion; make earlier tools findable; keep everything on the user's computer.
 
-**Three colours to remember.** Beside each value in a record is a dot. Blue: read from a file. Brass: computed from geometry. Green: typed by a person, and never overwritten by a scan.
+**Three colours to remember.** Beside each value in a record is a dot. Blue: read from a file. Brass: computed from geometry. Green: typed by a person, and never overwritten by a scan, not even by a full rescan. A typed value carries the name set under Settings, "Your name".
 
 ---
 
@@ -43,13 +44,13 @@ A hands-on course in eight exercises on an invented tool shop, "Demo Verktyg AB"
 
 | On the report | Value |
 |---|---|
-| Files sorted | 303 |
+| Files sorted | 308 |
 | Tools | 13, all new |
 | Lessons found | 27, from tryouts, repairs and notes |
 | Need a look | 0 |
-| Below the bars | 303 new, 2 skipped (a lock file and `Thumbs.db`), 1 identical copy found |
+| Below the bars | 308 new, 2 skipped (a lock file and `Thumbs.db`), 1 identical copy found |
 
-The bars show what the files are: 41 tool components, 32 tool drawings, 28 NC programs, 24 tryout reports, 24 strip layouts, 22 tool design models, 16 quotations and so on.
+The bars show what the files are: 41 tool components, 32 tool drawings, 28 NC programs, 24 tryout reports, 24 strip layouts, 22 tool design models, 16 quotations, 16 cost calculations and so on.
 
 **Look closer.** Open **Folders** in the menu, then **Files**. The demo drive holds three different folder conventions:
 
@@ -78,7 +79,7 @@ Offerter 2024/Offert_Q24-044_Epsilon_Stag.pdf  (loose files)
 **Do**
 
 1. Open **Tools** and then tool **V-2305 · U-profil**.
-2. On the Overview tab, hover over the dots beside thickness, stations, press force and sold price.
+2. On the Overview tab, read the card "Plan and progress", then hover over the dots beside thickness, stations, press force and sold price.
 3. Open the tabs Files, Tryout, Maintenance and Bill of materials.
 
 **Expected result**
@@ -93,9 +94,11 @@ Offerter 2024/Offert_Q24-044_Epsilon_Stag.pdf  (loose files)
 | Sold price 585 000 SEK | blue | `Offert_V-2305_Beta.pdf` |
 | Design 170 h, manufacturing 560 h, tryout 60 h | blue | `Kalkyl_V-2305.xlsx` |
 
-The tabs show 45 files, 4 tryout loops, 13 bill-of-materials lines, 5 maintenance events (stroke counter at 131 000) and 9 lessons.
+The tabs show 46 files, 8 stations, 4 tryout loops, 13 bill-of-materials lines, 5 maintenance events (stroke counter at 131 000) and 9 lessons.
 
-The tab **Stations** lists 5 stations although the strip layout states 8. The card says why: it is the "first proposal from the part geometry", made by the feasibility engine from the STEP model. The real strip layout has pilots, idle stations and a calibration station that no geometry rule can know. The proposal is a starting point to edit.
+"Plan and progress" puts what was planned beside what happened. The planned dates come from the time plan (`Tidplan V-2305.xlsx`) and the promised delivery from the order confirmation: delivery promised 2023-07-07, ready 2023-08-07, 31 days late.
+
+The tab **Stations** lists the 8 stations of the strip layout, read from its operations line: pilot holes, piercing, notching, pre-bending, bending, calibration, an idle station and the cut-off. Below it, "Proposal from the part model" shows what the feasibility engine would propose from the STEP model alone: 5 stations. The real strip has pilots, an idle station and a calibration station that no geometry rule can know. On a tool without a strip layout the proposal is shown instead, marked as a proposal and as an estimate.
 
 **Now change something.** Choose **Edit** on "The part it makes" and set the annual volume to 120 000. Save. The dot beside it is green. Go to **Folders** and choose **Scan again**. The value is still 120 000.
 
@@ -212,32 +215,35 @@ Open **Search** (or press `/` anywhere).
 
 | Similar tool | Similarity | Compared on | Performance |
 |---|---|---|---|
-| V-2312 Z-konsol | 83 | 16 attributes, 93 % of the weight | good |
 | V-2301 Fästvinkel | 82 | 16 attributes, 93 % of the weight | good |
-| V-2411 Falsad konsol | 79 | 16 attributes, 93 % of the weight | not proven yet (in design) |
+| V-2312 Z-konsol | 81 | 16 attributes, 93 % of the weight | good |
+| V-2411 Falsad konsol | 80 | 16 attributes, 93 % of the weight | not proven yet (in design) |
 
-The comparison with V-2312 shows thickness, operations, bends and stations at 100 %, press force at 91 % (154 against 190 kN), tensile strength at 80 %, and sheet material at 0 % (S355MC against DC01).
+The comparison with V-2301 shows sheet material, tensile strength, drawn shape and tool type at 100 %, stations at 89 % (5 against 6), press force at 75 % (223 against 420 kN) and sheet thickness at 50 % (1.5 against 2 mm).
 
-Estimates from the five nearest tools:
+Estimates from the five nearest tools. Lost quotations are left out, because no customer accepted their price; the box "Count lost quotations too" puts them back:
 
 | | Estimate | Range |
 |---|---|---|
-| Price | 372 000 SEK | 245 000 to 538 000 |
-| Design hours | 110 h | 85 to 160 |
-| Manufacturing hours | 330 h | 300 to 520 |
-| Tryout hours | 40 h | 28 to 55 |
+| Price | 412 000 SEK | 245 000 to 585 000 |
+| Design hours | 120 h | 85 to 170 |
+| Manufacturing hours | 410 h | 300 to 560 |
+| Tryout hours | 46 h | 28 to 60 |
+| Hours used against calculated | +3 % | −5 to +35 |
 | Tryout loops | 1 | 1 to 4 |
+
+"Hours used against calculated" is new knowledge that only a post-calculation gives: what these tools really took compared with their own calculation.
 
 **Check one by hand.** Similarity for one number is 1 − |a − b| / range. The stations in the demo range from 1 to 10, so the range is 9. Q24-044 has 5 stations and V-2301 has 6: 1 − 1/9 = 0.89, shown as 89 %.
 
 **Questions**
 
-1. V-2312 is the most similar tool but is made for DC01 (Rm 330 MPa), not S355MC (Rm 480 MPa). What should the designer take from it, and what not?
+1. V-2312 is almost as similar as V-2301 but is made for DC01 (Rm 330 MPa), not S355MC (Rm 480 MPa). What should the designer take from it, and what not?
 2. What does a coverage of 30 % tell you?
 
 <details><summary>Answers</summary>
 
-1. The strip concept, station order and cost level are comparable: same thickness, same operations, same number of bends and stations. Springback compensation and cutting clearance are not: they depend on strength. For those, V-2301 in the same material is the better case. This is why the comparison lists each attribute.
+1. The strip concept, station order and cost level are comparable: same thickness, same number of bends and stations. Springback compensation and cutting clearance are not: they depend on strength. For those, V-2301 in the same material is the better case. This is why the comparison lists each attribute.
 2. Only 30 % of the weight could be compared because values are missing on one side. A high similarity on a low coverage means "equal in the few things we know". Exercise 7 shows an example.
 </details>
 
@@ -247,18 +253,22 @@ Estimates from the five nearest tools:
 
 The scores are sums of rules. The full tables are in the [working principle](WORKING_PRINCIPLE.md#9-the-three-scores).
 
-**a) Performance of V-2305.** Facts from the record: 4 tryout loops; no open issue after the last loop; 2 breakdowns and 2 repairs in the maintenance log with 6 + 9 + 12 + 5 = 32 hours of downtime (the regrind does not count).
+**a) Performance of V-2305.** Facts from the record: 4 tryout loops; no open issue after the last loop; 2 breakdowns and 2 repairs in the maintenance log with 6 + 9 + 12 + 5 = 32 hours of downtime (the regrind does not count); 1 064 hours used against 790 calculated; actual cost 688 760 SEK against a price of 585 000; delivered 31 days after the promised date.
 
 | Rule | Calculation | Points |
 |---|---|---|
 | Start | | 100 |
 | Tryout loops beyond the first, 8 each | 3 × 8 | −24 |
 | Breakdowns, 10 each | 2 × 10 | −20 |
-| Repairs, 5 each | 2 × 5 | −10 |
 | Unplanned downtime, half a point per hour, at most 15 | 32 / 2 = 16, capped | −15 |
-| **Performance** | | **31, poor** |
+| Hours against calculation, 0.4 per percent over, at most 15 | 35 % × 0.4 | −14 |
+| Repairs, 5 each | 2 × 5 | −10 |
+| Late delivery, half a point per day, at most 10 | 31 / 2 = 15.5, capped | −10 |
+| **Performance** | | **7, poor** |
 
-Open the Performance card of V-2305 and choose "How this number is built". The four lines are there.
+Cost against the quotation would give 18 % × 0.5 = 9 points. It is not taken as well: cost over the price and hours over the calculation describe the same overrun, so only the larger of the two counts. In the same way lateness counts once, on the delivery.
+
+Open the Performance card of V-2305 and choose "How this number is built". The six lines are there.
 
 **b) Difficulty of V-2415** (bracket with embossing: 1.2 mm DP780 with Rm 823 MPa, 1 bend, drawn shape, 10 stations, design-for-manufacture score 77, 8 different operations including embossing, progressive die).
 
@@ -316,6 +326,7 @@ Under each tool stands "compared on 4 attributes (31 % of the weight)": only mat
 | Price | 538 000 SEK | 298 000 to 742 000 |
 | Design hours | 160 h | 85 to 210 |
 | Manufacturing hours | 520 h | 300 to 690 |
+| Hours used against calculated | +3 % | −5 to +35 |
 | Tryout loops | 2 | 1 to 4 |
 
 Lessons from those tools, among others:
@@ -330,7 +341,7 @@ Lessons from those tools, among others:
 1. The nearest tool is the company's own V-2305, sold for 585 000 SEK, and it needed four tryout loops. The price estimate of 538 000 is pulled down by simpler tools in the list. Quoting under 585 000 would repeat a known loss.
 2. The four lessons go straight into the concept: larger bend radius from the start, coated bending steel, an adjustable calibration station, stronger lifters. Each of them cost a loop last time.
 3. The quotation review checklist asks for exactly this: "Similar earlier tools were looked up, with their real cost" and "Number of tryout loops is estimated from similar tools".
-4. Add more facts (holes, stations, press force, operations) and watch the coverage rise and the list change. Then choose **Create the tool record**: the inquiry becomes a tool in phase Inquiry.
+4. Add more facts (holes, stations, press force, operations) and watch the coverage rise and the list change. Then choose **Create the tool record**: the inquiry becomes a tool in phase Inquiry. The estimate is kept with it: as a draft quotation to correct, and as a note that names the tools it came from.
 
 **Questions**
 
@@ -351,11 +362,11 @@ A database that fills itself from folders still needs the things nobody writes i
 
 **Do**
 
-1. Open **Lifecycle board**. Drag tool **V-2407 Tråg** from Tryout to Approved.
-2. Open the tool, tab **Tryout**, and add a loop: date today, one issue with problem "Wrinkling", a cause, an action, solved.
+1. Open **Lifecycle board**. Drag tool **V-2407 Tråg** from Tryout to Approved. The program says that the tryout checklist is not signed off. Choose to move anyway; the activity log says so.
+2. Open the tool, tab **Tryout**, and add a loop: date today. Then add an issue to it with problem "Wrinkling", a cause, an action, who has it and for when.
 3. Tab **Lessons**: add a lesson in your own words.
 4. Tab **Checklists**: tick three items of "Hand-over and tool passport".
-5. Choose **Passport** at the top and look at the print view.
+5. Choose **Passport** at the top and look at both print views: the one for the press shop or customer (set-up data, stations, wear parts, no money) and the internal summary.
 6. Open **Maintenance** in the menu. Is a regrind overdue? Which tool comes next?
 7. Open **Settings**, **Backup**, and save a backup file.
 
@@ -363,14 +374,56 @@ A database that fills itself from folders still needs the things nobody writes i
 
 - The start page counts the new phase and the new lesson. The activity list shows what changed.
 - The performance of V-2407 drops by 8 points for the extra loop.
-- Maintenance: no regrind is overdue. V-2301 comes next with 13 333 strokes left; V-2305 has 29 000 left.
+- Maintenance: no regrind is overdue. V-2301 comes next with 13 333 strokes left; V-2305 has 29 000 left. Both are judged against the average of past regrinds, because no planned interval is set; the page says so.
 - The backup is one zip file of plain JSON. It can be opened in the browser version and in the desktop program.
 
 **Question.** After this exercise the folder is scanned again. What happens to the loop and the lesson you typed?
 
 <details><summary>Answer</summary>
 
-They stay. Rows that came from a file are tied to that file and are rebuilt when it changes. Rows typed by a person have no file and are never touched by a scan.
+They stay. A row that came from a file is tied to that file and follows it, but only in the fields nobody typed: a result, a cost or a date you corrected stays as you typed it, also after a full rescan. Rows typed by a person have no file and are never touched by a scan. A row you removed stays removed.
+</details>
+
+---
+
+## Exercise 9 · Monday morning: what is late, and what did it earn? (10 min)
+
+The person who runs the department opens the program with three questions: which tools are late, what waits for my decision, and did the last tools earn money?
+
+The demo company ends in December 2024. While only the demo is loaded, "late" and "days left" are counted from 2024-12-17, the day after its newest file, and the pages say so. With your own folders, today's date is used.
+
+**Do**
+
+1. Open **Start**. Read the cards "Late and due in 14 days" and "Needs a decision".
+2. Open **Lifecycle board**, choose **Delivery list**, then **Open issues**.
+3. Open tool **V-2305 · U-profil** and read the card "Economy" on the Overview.
+4. Open its tab **Changes** and click change ECR-031. Set the status to approved, "Who pays" to the customer and the price to the customer to 45 000. Save, and read Economy again.
+5. Open **Quotations** in the menu.
+
+**Expected result**
+
+| Where | What it shows |
+|---|---|
+| Start, key figures | Delivered on time: 40 %, 2 of 5 tools with a promised date |
+| Start, "Late and due in 14 days" | V-2407 Tråg, promised 2024-12-06, 11 days late. Next step in red: tryout, planned 2024-12-01 |
+| Start, "Needs a decision" | Change ECR-031 on V-2305 has waited 258 days for a decision. The part model of V-2305 is revision B, the newest drawing is revision A |
+| Delivery list | 1 late, 2 without a promised date (the old jobs 1203 and 1187, never closed). V-2415 has 45 days left, V-2411 has 52 |
+| Open issues | 1 open tryout issue, on V-2407. Nobody is named for it |
+| V-2305, Economy | 790 h calculated, 1 064 h used. Cost 524 600 SEK calculated, 688 760 actual. Price 585 000. Margin −103 760 SEK, −17.7 % |
+| After step 4 | Margin −58 760 SEK: a change the customer pays for is income |
+| Quotations | Hit rate 83 % by number and 79 % by value. Calculated margin 11.3 %. Hours against calculation +7.5 %, over 5 tools |
+
+**Questions**
+
+1. V-2305 was calculated with a margin of 10 % and ended at −17.7 %. Where did the money go?
+2. Where does the promised delivery date come from, and what happens if you type another one?
+3. The hit rate is 83 % by number but 79 % by value. What does the difference say?
+
+<details><summary>Answers</summary>
+
+1. Into 274 hours more than calculated: tryout took 148 hours instead of 60, manufacturing 702 instead of 560, design 214 instead of 170. Four tryout loops instead of the one or two that were priced. The lessons in exercise 7 are what those hours bought.
+2. From the delivery week in the order confirmation; without one, from the time plan, and without that from the lead time in the quotation counted from the order. A date you type is kept by every later scan and carries your name. The date the tool was ready stays as the documents show it.
+3. The lost quotations were larger than the average won one. A shop can win most of its quotations and still lose the big jobs; the value figure shows it.
 </details>
 
 ---
@@ -405,8 +458,8 @@ They stay. Rows that came from a file are tied to that file and are rebuilt when
 3. Read from a file; computed from geometry; entered by a person.
 4. It is an estimate for a similar job, and the reason for losing is knowledge.
 5. The share of attribute weight that could be compared. A high similarity over few attributes means little.
-6. Tryout loops beyond the first (8 points each) and breakdowns (10 each).
-7. Nothing. It is never overwritten.
+6. Tryout loops beyond the first (8 points each) and breakdowns (10 each). Hours over the calculation and a late delivery count too, each once.
+7. Nothing. It is never overwritten, not by a full rescan either, and it carries the name of who typed it.
 8. In the browser's own storage on your computer. Nothing is uploaded.
 </details>
 
@@ -414,7 +467,7 @@ They stay. Rows that came from a file are tied to that file and are rebuilt when
 
 ## Discussion questions for a class
 
-1. Jonsson, Stolt and Elgh (2021) found that designers only reuse tools that performed well. How would you measure "performed well" in your company? Compare with the nine rules of the performance score.
+1. Jonsson, Stolt and Elgh (2021) found that designers only reuse tools that performed well. How would you measure "performed well" in your company? Compare with the rules of the performance score.
 2. The classifier is a transparent rule system; the framework paper (Menon et al. 2026) uses trained models with explanations. When is each the better choice?
 3. A scan of your real shared drive will leave files in the review queue. What share would be acceptable to you, and how many rules would you expect to teach?
 4. Which knowledge in your company exists only in someone's head? Which exercise above would capture it?
@@ -424,7 +477,7 @@ They stay. Rows that came from a file are tied to that file and are rebuilt when
 
 ## Notes for the teacher
 
-**Session plan (2 × 45 min)**
+**Session plan (2 × 50 min)**
 
 | Time | Part |
 |---|---|
@@ -436,7 +489,8 @@ They stay. Rows that came from a file are tied to that file and are rebuilt when
 | 0:50 | Exercises 4 and 5 in pairs |
 | 1:10 | Exercise 6 by hand on paper, then check in the program |
 | 1:20 | Exercise 7 as a role play: one is the customer, one the designer |
-| 1:30 | Discussion question 4 |
+| 1:30 | Exercise 9 on the projector: what would you decide on Monday morning? |
+| 1:40 | Discussion question 4 |
 
 **Common misunderstandings**
 

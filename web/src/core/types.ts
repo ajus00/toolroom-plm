@@ -103,7 +103,18 @@ export interface FileMeta {
   problems?: string[];      // problem terms mentioned (springback, burr ...)
   toolTypes?: string[];     // tool types mentioned (progressive die, draw die ...)
   flags?: string[];         // 'lost': the text says the job went to someone else
-  cost?: { hoursDesign: number; hoursMake: number; hoursTryout: number; material: number; total: number };
+  cost?: { hoursDesign: number; hoursMake: number; hoursTryout: number; material: number; total: number; rate?: number; post?: boolean };
+  quoteNo?: string;         // quotation number from a line such as "Offertnummer: Q24-031"
+  leadWeeks?: number;       // delivery time in weeks after order
+  deliveryWeek?: number;    // "Leverans vecka 28"
+  lifeStrokes?: number;     // guaranteed tool life in strokes
+  util?: number;            // material utilisation stated in a strip layout, %
+  designer?: string;        // responsible designer named in the text
+  setup?: { press?: string; shutH?: number; spm?: number; lube?: string };  // set-up sheet facts
+  plan?: { name: string; start?: string; end?: string }[];                    // rows of a time plan
+  change?: { desc?: string; weeks?: number; revTo?: string };                 // body of a change request
+  meas?: { n: number; out: number };                                          // measurement sheet: dimensions and how many are out
+  stationOps?: { op: string; name: string }[];                                // operations line of a strip layout, in order
   error?: string;           // extraction problem, shown in the review queue
 }
 
@@ -147,11 +158,23 @@ export interface Source {
   lastScan?: number;
   stats?: { files: number; bytes: number; items: number; ms: number };
   exclude?: string[];       // folder names to skip
+  scanVersion?: number;     // version of the readers that last read every file of this folder
+}
+
+/**
+ * A row a person has worked on. `userKeys` lists the fields that were typed by hand: a scan may
+ * rewrite every other field of the row from its file, never these.
+ */
+export interface Edited {
+  userKeys?: string[]; editedBy?: string; editedAt?: number;
+  /** identity of the row in the file it was read from, so a rescan finds it again after an edit */
+  srcKey?: string;
 }
 
 export interface Prov {
   /** who set the value */
   by: 'scan' | 'user' | 'engine';
+  user?: string;            // name of the person, when by is 'user'
   file?: ID;                // the file it was read from
   note?: string;            // e.g. 'folder name', 'quotation total', 'STEP geometry'
   at?: number;
@@ -165,7 +188,7 @@ export interface Station {
   note?: string;
 }
 
-export interface BomLine {
+export interface BomLine extends Edited {
   id: ID;
   pos?: string;
   name: string;
@@ -177,13 +200,14 @@ export interface BomLine {
   supplier?: string;
   article?: string;
   wear?: boolean;           // wear part (punch, die insert ...) tracked in maintenance
+  stock?: number;           // spare parts on the shelf
   lifeStrokes?: number;     // expected strokes per regrind / replacement
   cost?: number;
   note?: string;
   file?: ID;
 }
 
-export interface TryoutIssue {
+export interface TryoutIssue extends Edited {
   id: ID;
   problem: string;          // problem id from the taxonomy, or free text
   desc: string;
@@ -191,21 +215,26 @@ export interface TryoutIssue {
   cause?: string;
   action?: string;
   solved?: boolean;
+  owner?: string;           // who takes the action
+  due?: string;             // ISO date the action is promised for
 }
 
-export interface Tryout {
+export interface Tryout extends Edited {
   id: ID;
   loop: number;             // 1, 2, 3 ...
   date?: string;            // ISO date
   press?: string;
   result: 'open' | 'rework' | 'approved';
-  hours?: number;
+  planned?: string;         // ISO date the loop is planned for
+  hours?: number;           // press hours of the loop
+  reworkHours?: number;     // toolroom hours spent on the corrections after it
+  meas?: { n: number; out: number };  // dimensions measured and how many were out of tolerance
   issues: TryoutIssue[];
   note?: string;
   files?: ID[];
 }
 
-export interface Change {
+export interface Change extends Edited {
   id: ID;
   no?: string;
   date?: string;
@@ -213,12 +242,20 @@ export interface Change {
   title: string;
   desc?: string;
   status: 'requested' | 'approved' | 'implemented' | 'rejected';
-  cost?: number;
-  days?: number;
+  cost?: number;            // what the change costs to carry out
+  days?: number;            // delay it causes, calendar days
+  requestedBy?: string;
+  revFrom?: string;         // part revision before and after
+  revTo?: string;
+  price?: number;           // price quoted to the customer for it
+  chargeable?: boolean;     // the customer pays
+  invoiced?: boolean;
+  approvedDate?: string;    // customer approval, ISO date
+  ref?: string;             // customer's reference for the approval
   files?: ID[];
 }
 
-export interface MaintEvent {
+export interface MaintEvent extends Edited {
   id: ID;
   date?: string;
   strokes?: number;         // stroke counter at the event
@@ -228,10 +265,11 @@ export interface MaintEvent {
   action?: string;
   downtimeH?: number;
   cost?: number;
+  groundMm?: number;        // millimetres ground off at a regrind
   file?: ID;
 }
 
-export interface Quote {
+export interface Quote extends Edited {
   id: ID;
   no?: string;
   date?: string;
@@ -244,14 +282,36 @@ export interface Quote {
   leadWeeks?: number;
   outcome: 'open' | 'won' | 'lost' | 'withdrawn';
   reason?: string;          // why it was lost or won
+  rate?: number;            // hourly rate of the calculation
+  calcCost?: number;        // calculated cost: hours x rate + material
+  validUntil?: string;      // ISO date
+  followUp?: string;        // next follow-up, ISO date
+  responsible?: string;
   actualCost?: number;      // filled in afterwards for quote accuracy
   actualHours?: number;
+  actualDesign?: number;    // post-calculation, hours per kind
+  actualMake?: number;
+  actualTryout?: number;
+  actualMaterial?: number;
   file?: ID;
+  calcFile?: ID;            // the cost calculation behind the hours
+  postFile?: ID;            // the post-calculation behind the actual figures
 }
 
-export interface Milestone { id: ID; name: string; due?: string; done?: string }
+export interface Milestone extends Edited {
+  id: ID;
+  name: string;
+  /** what the scan knows it as: inquiry, quote, order, design, build, tryout, approval, delivery */
+  kind?: string;
+  start?: string;           // planned start, ISO date
+  due?: string;             // planned end
+  began?: string;           // first document of this phase
+  done?: string;
+  dueFile?: ID;             // the time plan or order confirmation the planned dates were read from
+  doneNote?: string;        // what the done date rests on
+}
 
-export interface CheckState { id: string; done: boolean; at?: number; note?: string }
+export interface CheckState { id: string; done: boolean; at?: number; by?: string; note?: string }
 
 /** The product record. In the tooling profile this is one tool. */
 export interface Item {
@@ -278,6 +338,10 @@ export interface Item {
   tags: string[];
   notes?: string;
   strokes?: number;         // current stroke counter
+  strokesAt?: string;       // ISO date the counter was read
+  strokesBy?: string;
+  phaseAt?: number;         // when the phase last changed
+  removed?: string[];       // rows read from files that a person removed; the scan leaves them out
   start?: number;           // first file date
   end?: number;             // last file date
   created: number;
@@ -347,6 +411,7 @@ export interface Activity {
   entity: 'item' | 'part' | 'file' | 'lesson' | 'source' | 'vault' | 'press';
   ref?: ID;
   text: string;
+  by?: string;               // who did it, from Settings > Your name
 }
 
 /** A correction the user made, replayed on every later scan. */
@@ -374,6 +439,9 @@ export interface VaultSettings {
   ignoreTemp: boolean;
   lang: 'en' | 'sv';
   onboarded?: boolean;
+  /** cost per hour used where a calculation sheet states none */
+  rates?: { design?: number; make?: number; tryout?: number };
+  decimalComma?: boolean;   // CSV exports with a comma as decimal sign
 }
 
 export interface VaultMeta {
@@ -389,6 +457,8 @@ export interface VaultMeta {
 }
 
 export const SCHEMA_VERSION = 1;
+/** Raised when the readers learn to take more out of a file; an older folder is then offered a full rescan. */
+export const SCAN_VERSION = 2;
 
 export const DEFAULT_SETTINGS: VaultSettings = {
   profile: 'sheet-metal-tooling',

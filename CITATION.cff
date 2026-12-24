@@ -6,8 +6,8 @@ abstract: "A product lifecycle system for small tool shops in which the tool is 
 authors:
   - name: "Aju Sukumaran Menon"
     affiliation: "Jönköping University"
-version: "1.0.0"
-date-released: "2026-12-18"
+version: "1.1.0"
+date-released: "2026-12-24"
 license: "MIT"
 repository-code: "https://github.com/ajus00/toolroom-plm"
 url: "https://ajumenon.com/toolroom-plm/"

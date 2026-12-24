@@ -2,7 +2,7 @@
 
 import { useRef } from 'preact/hooks';
 import type { Press, Source } from '../../core/types';
-import { newId } from '../../core/types';
+import { SCAN_VERSION, newId } from '../../core/types';
 import { PROFILES } from '../../core/profile';
 import { DIFFICULTY_BANDS, PERFORMANCE_BANDS } from '../../core/scoring';
 import { QUERY_HELP } from '../../core/search';
@@ -21,15 +21,18 @@ export function Sources() {
   const rules = db.meta.rules;
   const exclude = (s: Source) => openForm({ title: `Folders to skip in ${s.label}`, fields: [{ key: 'ex', label: 'Folder names, separated by commas', wide: true, hint: 'for example Backup, Old, Privat. Any folder with one of these names is skipped, at every depth.' }], value: { ex: (s.exclude || []).join(', ') },
     onSave: async v => { s.exclude = String(v.ex || '').split(',').map(x => x.trim()).filter(Boolean); await db.putSource(s); toast('Saved. It applies from the next scan.', 'good'); } });
+  const full = (s: Source) => ask({ title: `Read every file of ${s.label} again?`, yes: 'Full rescan',
+    text: <div class="stack tight"><p>Every file is read again, not only the new and changed ones. Use it after a program update or after changing the industry profile.</p><p><b>What you typed is kept:</b> phases, dates, tryout results and actions, costs, who pays for a change, station edits, corrected file types. What the documents state is refreshed around it.</p><p class="muted small">Nothing in the folder is changed. It takes about as long as the first scan.</p></div>,
+    run: () => rescan(s.id, true) });
   return (
     <div class="page">
       <PageHead title="Folders" sub="The folders the database is built from. A scan only reads. Run it again whenever you like: only new and changed files are read, and values you set by hand are kept." />
-      <Card title="Add a folder"><AddSource compact /><div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost sm" onClick={loadDemo}><Icon name="play" size={14} />Load the demo company (305 invented files)</button></div></Card>
+      <Card title="Add a folder"><AddSource compact /><div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost sm" onClick={loadDemo}><Icon name="play" size={14} />Load the demo company (310 invented files)</button></div></Card>
       {!list.length && <Card><Empty icon="folder" title="No folder yet"><p>Start with one customer folder or one year of projects. More can be added at any time.</p></Empty></Card>}
       {list.map(s => (
         <Card key={s.id} title={s.label} tag={KIND_TEXT[s.kind]} actions={<>
           <button class="btn sm" onClick={() => rescan(s.id)} title="Reads only files that are new or changed"><Icon name="refresh" size={14} />Scan again</button>
-          <button class="btn line sm" onClick={() => rescan(s.id, true)} title="Reads every file again, for example after a program update">Full rescan</button>
+          <button class="btn line sm" onClick={() => full(s)} title="Reads every file again, for example after a program update. What you typed is kept.">Full rescan</button>
           <button class="btn line sm" onClick={() => exclude(s)}>Skip folders</button>
           <button class="btn danger sm" onClick={() => ask({ title: `Remove ${s.label}?`, text: 'The file records from this folder are removed from the database, together with tools the scan made from them. Tools you edited by hand are kept. The folder itself is not touched.', yes: 'Remove from the database', danger: true, run: async () => { await db.delSource(s.id); toast('Removed.'); } })}><Icon name="trash" size={14} /></button>
         </>}>
@@ -40,6 +43,8 @@ export function Sources() {
             <div><dt>Tools found</dt><dd>{s.stats ? nf(s.stats.items) : '–'}</dd></div><div><dt>Scan time</dt><dd>{s.stats ? nf(s.stats.ms / 1000, 1) + ' s' : '–'}</dd></div>
             {s.exclude && s.exclude.length > 0 && <div><dt>Skipped folders</dt><dd>{s.exclude.join(', ')}</dd></div>}
           </dl>
+          {s.lastScan && (s.scanVersion || 1) < SCAN_VERSION && s.kind !== 'upload' && <div class="note warn" style="margin-top:22px">This folder was last read by an earlier version of the program. A full rescan picks up what this version reads in addition: promised delivery dates, time plans, post-calculations, change requests, set-up sheets and the stations of the strip layout. What you typed is kept. <button class="btn sm" style="margin-left:8px" onClick={() => full(s)}>Full rescan</button></div>}
+          {s.lastScan && (s.scanVersion || 1) < SCAN_VERSION && s.kind === 'upload' && <div class="note warn" style="margin-top:22px">This folder was read by an earlier version of the program. Choose it again above to read what this version picks up in addition: promised delivery dates, time plans, post-calculations, change requests and set-up sheets. What you typed is kept.</div>}
           {s.kind === 'upload' && <p class="muted small" style="margin-top:22px">This folder was read once. To scan it again or open originals, choose it again above: it is recognised by its name and updated, not duplicated.</p>}
         </Card>
       ))}
@@ -71,17 +76,27 @@ export function Settings() {
         <Card title="Company">
           <div class="stack">
             <label class="f"><span>Name shown on the start page and on tool passports</span><input value={db.meta.name} onChange={(e: any) => save(() => { db.meta.name = e.target.value || 'My toolroom'; s.company = e.target.value; })} /></label>
+            <label class="f"><span>Your name</span><input value={s.user || ''} placeholder="for example A. Menon" onChange={(e: any) => save(() => { s.user = e.target.value.trim() || undefined; })} /><span class="hint">Written next to every change you make: who moved a phase, ticked a checklist, changed a date. On a shared computer, change it when you sit down.</span></label>
             <div class="grid g2">
               <label class="f"><span>Currency</span><select value={s.currency} onChange={(e: any) => save(() => { s.currency = e.target.value; })}>{['SEK', 'EUR', 'USD', 'GBP', 'NOK', 'DKK', 'CHF', 'INR'].map(c => <option key={c}>{c}</option>)}</select></label>
               <label class="f"><span>Appearance</span><select value={s.theme} onChange={(e: any) => save(() => { s.theme = e.target.value; })}><option value="auto">Follow the system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
             </div>
           </div>
         </Card>
+        <Card title="Cost per hour" tag="used where a calculation sheet states none">
+          <div class="stack">
+            <div class="grid g3">
+              {([['design', 'Design'], ['make', 'Manufacturing'], ['tryout', 'Tryout']] as const).map(([k, label]) => <label key={k} class="f"><span>{label}</span><div class="unitf"><input type="number" min="0" step="10" value={s.rates?.[k] ?? ''} onChange={(e: any) => save(() => { const x = parseFloat(e.target.value); s.rates = { ...(s.rates || {}), [k]: Number.isFinite(x) && x > 0 ? x : undefined }; })} /><span>{s.currency}/h</span></div></label>)}
+            </div>
+            <p class="faint small">The cost of a tool is hours times cost per hour, plus material. A calculation sheet that states its own rate wins. Without a rate anywhere, hours are shown but no cost and no margin.</p>
+            <label class="check" style="padding:0"><input type="checkbox" checked={!!s.decimalComma} onChange={(e: any) => save(() => { s.decimalComma = e.target.checked; })} /><span>CSV exports with a decimal comma, as Excel expects in Sweden and Germany</span></label>
+          </div>
+        </Card>
         <Card title="Industry profile" tag="vocabulary, lifecycle and checklists">
           <div class="stack">
             <select value={s.profile} onChange={(e: any) => save(() => { s.profile = e.target.value; })}>{PROFILES.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
             <p class="muted small">{db.profile.desc}</p>
-            <p class="faint small">A profile holds what the product is called, the document types and the words that name them in English, Swedish and German, the operations, the problems, the attributes and the checklists. Changing it affects the next scan; run a full rescan afterwards.</p>
+            <p class="faint small">A profile holds what the product is called, the document types and the words that name them in English, Swedish and German, the operations, the problems, the attributes and the checklists. Changing it affects the next scan; run a full rescan afterwards. A full rescan keeps what you typed.</p>
           </div>
         </Card>
         <Card title="Presses" tag="used by the press check" actions={<button class="btn sm" onClick={() => editPress()}><Icon name="plus" size={14} />Add</button>} flush>

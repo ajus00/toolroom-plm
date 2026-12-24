@@ -1,6 +1,6 @@
 # Toolroom PLM: working principle
 
-Version 1.0.0 · Aju Sukumaran Menon, Jönköping University
+Version 1.1.0 · Aju Sukumaran Menon, Jönköping University
 
 This document explains what the program does and why each part works the way it does. It is written for three readers: the tool designer who wants to know whether the numbers can be trusted, the owner who decides whether to use it, and the researcher or developer who wants to extend it. The sources behind each design decision are listed in [RESEARCH.md](RESEARCH.md). A course with exercises is in [TEACHING.md](TEACHING.md).
 
@@ -81,28 +81,31 @@ erDiagram
   TRYOUT_LOOP ||--o{ ISSUE : found
   TOOL ||--o{ CHANGE : changed
   TOOL ||--o{ MAINTENANCE : maintained
+  TOOL ||--o{ STEP_OF_THE_PLAN : "planned and happened"
   TOOL ||--o{ LESSON : teaches
   SOURCE ||--o{ FILE : contains
 ```
 
 | Record | Holds |
 |---|---|
-| **Tool** | number, name, customer, programme, type (progressive, transfer, line, compound, blanking, draw, bending, fine blanking, prototype, fixture), phase, the operations it performs, 32 attributes in six groups (part, strip, press, tool, commercial, project), stroke counter |
+| **Tool** | number, name, customer, programme, type (progressive, transfer, line, compound, blanking, draw, bending, fine blanking, prototype, fixture), phase, the operations it performs, 35 attributes in six groups (part, strip, press, tool, commercial, project), stroke counter |
 | **Part** | the customer's part number, name, material, thickness, flat size, features measured in the model |
 | **File** | path, size, date, physical kind (3D model, drawing, PDF, spreadsheet and so on), document type, confidence, evidence, revision, whether it is the latest revision, duplicate marker, extracted facts, preview picture |
 | **Station** | number, operation, description, force |
 | **Bill of materials line** | position, description, quantity, material, supplier, article number, wear part or not |
-| **Quotation** | number, date, price, hours for design, manufacture and tryout, outcome (open, won, lost), reason, actual cost and hours |
-| **Tryout loop** | loop number, date, press, and the issues found: problem, station, cause, action, solved or not |
-| **Change** | what, why, origin (customer, internal, tryout, production), cost |
-| **Maintenance event** | date, type (regrind, preventive, repair, breakdown), strokes at the time, component, downtime |
+| **Quotation** | number, date, price, valid until, follow-up date and who has it, outcome (open, won, lost), reason; the calculation behind it (hours for design, manufacture and tryout, material, cost per hour, calculated cost) and the post-calculation (the same, as used) |
+| **Tryout loop** | loop number, date, press, press hours and rework hours, measured dimensions and how many were out, and the issues found: problem, station, cause, action, who has it and for when, solved or not |
+| **Change** | number, what, why, origin (customer, internal, tryout, production), who asked, part revision before and after, status, cost, delay in days, who pays, price to the customer, invoiced or not |
+| **Maintenance event** | date, type (regrind, preventive, repair, breakdown), strokes at the time, component, downtime, cost, millimetres ground off |
+| **Step of the plan** | inquiry, quotation, order, design, manufacture, tryout, approval, delivery: planned start and end, and when it really began and ended |
 | **Lesson** | title, text, problem, operation, material, the tool it came from |
 | **Source** | a folder that was scanned, with its skip list |
 
 Two rules hold everywhere:
 
-- A list row that came from a file is tied to that file. If the file changes, the row is rebuilt. A row typed by a person has no file and stays.
-- A value typed by a person is never overwritten by a scan.
+- A value typed by a person is never overwritten by a scan, and it carries the name of who typed it (Settings, "Your name"). This holds for the attributes of a tool and for every field of every list row.
+- A list row that came from a file is tied to that file and follows it, field by field, in the fields nobody typed. If a tryout report says "rework" and a person sets the loop to "approved", every later scan, also a full rescan, leaves "approved" and refreshes the rest of the row. A scan never erases a value with an empty one.
+- A row typed by a person has no file and stays. A row read from a file that a person removed stays removed.
 
 ## 4. The scan: from folders to records
 
@@ -153,6 +156,21 @@ The result is a proposal. Any folder can be turned into a project or dissolved b
 | Native CAD, simulation files, archives, video | Name, folder, size and date only |
 
 From the text, the scan picks facts with units and context: tool and quotation numbers, customer part numbers, material grades (22 sheet materials with their trade names, for example "Docol 800" for DP780), thickness, press force, prices and currencies, hours, dates, stroke counts.
+
+Some documents are read for what a manager asks of a tool project:
+
+| Document | What is taken from it |
+|---|---|
+| Order confirmation | the promised delivery, as a date or a delivery week ("leveransvecka 27") |
+| Time plan (a sheet with activity, start and end) | planned start and end of design, manufacture and tryout, and the planned delivery |
+| Quotation | its own number, the lead time in weeks |
+| Cost calculation | hours per kind, material, the cost per hour, the calculated cost |
+| Post-calculation ("Efterkalkyl", "Post calculation") | the hours and material really used, the actual cost |
+| Strip layout | the stations in order, from its operations line; strip width, pitch, press force, material utilisation, the designer |
+| Set-up sheet | press, shut height, strokes per minute, lubricant |
+| Change request | number, what changes, cost, delay in weeks, the new part revision |
+| Measurement sheet of a tryout loop | number of dimensions measured and how many were out of tolerance |
+| Maintenance log | millimetres ground off at a regrind, next to strokes, downtime and cost |
 
 ### 4.3 Revisions, copies and missing files
 
@@ -208,7 +226,7 @@ A record that fills itself is only useful if it can be checked. Each value in a 
 |---|---|
 | Blue | Read from a file. Hover or click to see which one |
 | Brass | Computed from geometry by an engine (for example thickness measured in the STEP model) |
-| Green | Entered by a person. Never overwritten by a scan |
+| Green | Entered by a person, with the name and the date. Never overwritten by a scan |
 
 For tool V-2305 of the demo company the sources are, for example:
 
@@ -220,6 +238,10 @@ For tool V-2305 of the demo company the sources are, for example:
 | Press force 980 kN | `Bandlayout_V-2305_revB.pdf` |
 | Price 585 000 SEK | `Offert_V-2305_Beta.pdf` |
 | Design 170 h, manufacture 560 h, tryout 60 h | `Kalkyl_V-2305.xlsx` |
+
+Values that an engine estimated are labelled "(estimate)" wherever they are shown or printed. The number of stations and the station plan are taken from the strip layout when it lists its operations. Only when no document states them is the proposal of the feasibility engine shown, marked as a proposal. A press force estimated from the part model is computed for mild steel and scaled with the tensile strength of the real material (DP600: 620 / 330 = 1.88 times).
+
+List rows carry the same information: a small green dot on a row says which fields a person changed, who and when.
 
 When two documents disagree, the program says so. One of the housekeeping findings compares the thickness measured in the model with the thickness stated in the quotation, the drawing and the strip layout.
 
@@ -291,18 +313,19 @@ The weights can be changed under Settings. They are a starting point, not a resu
 
 ### 8.2 The explanation
 
-"83 % similar" can be opened. For the open quotation Q24-044 (a stay in 1.5 mm S355MC) the nearest tool in the demo is V-2312, and the program lists:
+"82 % similar" can be opened. For the open quotation Q24-044 (a stay in 1.5 mm S355MC) the nearest tool in the demo is V-2301, and the program lists:
 
 ```
-Q24-044 Stag  vs  V-2312 Z-konsol      83 % similar, 93 % of the weight compared
-  Sheet thickness   100 %    1.5 mm  /  1.5 mm
-  Operations        100 %    pierce, trim, cut-off, bend  /  the same
-  Bends             100 %    2  /  2
-  Stations          100 %    5  /  5
-  Press force        91 %    154 kN  /  190 kN
-  Tensile strength   80 %    480 MPa  /  330 MPa
-  Part length        62 %    116 mm  /  58 mm
-  Sheet material      0 %    S355MC  /  DC01
+Q24-044 Stag  vs  V-2301 Fästvinkel    82 % similar, 93 % of the weight compared
+  Sheet material    100 %    S355MC  /  S355MC
+  Tensile strength  100 %    480 MPa  /  480 MPa
+  Drawn shape       100 %    no  /  no
+  Tool type         100 %    progressive die  /  progressive die
+  Stations           89 %    5  /  6
+  Press force        75 %    223 kN  /  420 kN
+  Bends              75 %    2  /  1
+  Operations         57 %    pierce, trim, cut-off, bend  /  the same plus notch, restrike, pilot
+  Sheet thickness    50 %    1.5 mm  /  2 mm
 ```
 
 ### 8.3 Estimates: case-based reasoning
@@ -313,12 +336,15 @@ The estimate of a quantity is the similarity-weighted median of the five nearest
 
 ```
 Q24-044 Stag, from the 5 nearest tools
-  Price               372 000 SEK   (245 000 to 538 000)   V-2312, V-2301, V-2411, 1187, Q24-031
-  Design hours            110 h     (85 to 160)
-  Manufacturing hours     330 h     (300 to 520)
-  Tryout loops              1       (1 to 4)
-  Performance of these    100       (31 to 100)
+  Price                      412 000 SEK   (245 000 to 585 000)   V-2301, V-2312, V-2411, 1187, V-2305
+  Design hours                   120 h     (85 to 170)
+  Manufacturing hours            410 h     (300 to 560)
+  Hours used against calculated   +3 %     (-5 to +35)
+  Tryout loops                     1       (1 to 4)
+  Performance of these           100       (7 to 100)
 ```
+
+Prices and hours of lost quotations are left out unless the user asks for them: no customer accepted them. "Hours used against calculated" comes from the post-calculations of the neighbours and is the correction to put on a new calculation. For a new inquiry, a neighbour counts only when at least half of the facts given could be compared with it.
 
 The last line is there for a reason. Designers "only want to reuse information and knowledge from tools with good performance and low maintenance" (Jonsson, Stolt and Elgh 2021). A similar tool that needed four tryout loops is a warning, not a template.
 
@@ -364,9 +390,11 @@ Starts at 100 and loses points. From 60 it is good, under 45 poor. There is no s
 | Changes that did not come from the customer | 3 each, at most 9 |
 | Actual cost over the quoted price | half a point per per cent, at most 20 |
 | Hours over the calculation | 0.4 points per per cent, at most 15 |
-| Late milestone | half a point per day, at most 10 |
+| Late delivery | half a point per day, at most 10 |
 
-Example: V-2305 scores 31, poor: four tryout loops (−24), two breakdowns (−20), 32 hours of unplanned downtime (−15), two repairs (−10). The reason for weighting tryout loops heavily is the finding that projects run "from 1-6" test loops and that "an extra test loop can cost the entire profit margin of a project" (Jonsson, Stolt and Elgh 2020).
+One fact counts once. Cost over the price and hours over the calculation describe the same overrun, so only the larger of the two deductions is taken. Lateness is counted on the delivery; without a planned delivery, on the step that slipped most. An issue counts as open only while its loop is the last one and not approved. A score that rests on one kind of evidence only (for example one tryout loop and nothing else) is marked "little evidence".
+
+Example: V-2305 scores 7, poor: four tryout loops (−24), two breakdowns (−20), 32 hours of unplanned downtime (−15), 35 % more hours than calculated (−14), two repairs (−10), delivered 31 days late (−10). The reason for weighting tryout loops heavily is the finding that projects run "from 1-6" test loops and that "an extra test loop can cost the entire profit margin of a project" (Jonsson, Stolt and Elgh 2020).
 
 ### 9.3 Completeness
 
@@ -376,7 +404,9 @@ For each phase the program knows which documents a tool should have by then: a p
 
 **Lessons.** Companies want test feedback used not only to change the current tool but for "systematically formalizing and storing the knowledge to be used in coming tooling projects" (Jonsson, Stolt and Elgh 2020). The scan therefore turns every tryout issue that states a cause and an action, and every breakdown or repair that states a cause and an action, into a lesson, tagged with the problem, the operation and the material, and linked to the tool. In lessons-learned documents found in the folders, each paragraph becomes one lesson. People add their own. The Knowledge page shows which problems, operations and materials the lessons are about. In the demo company 27 lessons are collected, and springback is the most frequent problem.
 
-**Checklists.** Four lists come with the sheet metal tooling profile: quotation review, design review, tryout loop, and hand-over with tool passport. Each item can carry a reason. Ticks are stored on the tool with the date and an optional note.
+**Checklists.** Four lists come with the sheet metal tooling profile: quotation review, design review, tryout loop, and hand-over with tool passport. Each item can carry a reason. A tick is stored on the tool with the date and the name of who ticked it, and it is written to the activity log. Moving a tool past a phase whose checklist is not signed off is possible, but the program names the open points first and the log records the decision.
+
+**History of a tool.** Every change a person makes to a tool is written to the activity log with the name set under Settings and the time. The overview of the tool shows these entries in a "History" card, newest first, so a decision such as a moved phase, an approved change or a corrected date can be traced to a person. Entries of the scan itself are left out of the card.
 
 **Housekeeping.** The start page lists findings about the state of the archive itself:
 
@@ -389,7 +419,23 @@ For each phase the program knows which documents a tool should have by then: a p
 - a tool whose regrind is due,
 - a quotation that has been open for more than 60 days.
 
-**Maintenance.** Each maintenance event records the stroke count. The regrind is due when the strokes since the last regrind exceed the planned interval, or the average interval so far if none is planned. Preventive die maintenance starts with recorded data (Ulrich 2013).
+Above the housekeeping, the start page lists what needs a decision:
+
+- a tool that is past its promised delivery, or whose design, manufacture or tryout is behind its plan,
+- a change request that has waited more than 14 days for a decision,
+- a tryout action past the date it was promised for,
+- a part model that is a newer revision than the newest part drawing,
+- a quotation whose follow-up date has come or whose validity has run out,
+- a tool that has used 90 % of its guaranteed life,
+- a job that still counts as running although nothing was filed for two years.
+
+**Plan and delivery.** Each tool has the steps of a tool project with a planned and an actual side. The planned side comes from the time plan and the order confirmation (section 4.2), or is typed. The actual side is the date of the first document of each kind, so it shows the latest day a step can have started; a typed date replaces it. From this follow the delivery list of the lifecycle board (promised date, days left, the step that is behind), the list of open tryout issues across all tools, and the share of tools delivered on time. While only the demo company is loaded, days are counted from the day after its newest file, and every page that shows them says so.
+
+**Economy.** For each tool the calculation is set beside the post-calculation: hours per kind, material, cost. The margin is the price, plus the changes the customer pays for, minus the actual cost; before a post-calculation exists it is shown on the calculated cost and labelled so. Cost is hours times cost per hour plus material; the cost per hour comes from the calculation sheet or from Settings. The quotations page adds the hit rate by number and by value, per customer and per period, the calculated margin, and the average of hours used against hours calculated.
+
+**The passport** is printed in two versions. The one for the press shop or the customer holds set-up data, stations, wear parts and maintenance history, and no price, hours, scores, lessons or commercial documents. The internal summary holds everything.
+
+**Maintenance.** Each maintenance event records the stroke count. The regrind is due when the strokes since the last regrind exceed the planned interval, or the average interval so far if none is planned; the page says which of the two it is, because a tool that is always ground late looks on time against its own average. Downtime is split into planned (regrind, preventive) and unplanned (repair, breakdown). The stroke counter carries the date it was read. Millimetres ground off are summed against the regrind allowance, and strokes against the guaranteed tool life. Preventive die maintenance starts with recorded data (Ulrich 2013).
 
 ## 11. The engineering tools inside
 
@@ -444,9 +490,10 @@ flowchart TB
 
 | Test | Result |
 |---|---|
-| 44 unit and integration tests: the scan of the demo company (303 files, 13 tools in three folder conventions and among loose files, nothing left for review), record content against the documents, search, similarity, scores, rescan after changes, corrections, backup and restore | all pass |
-| 48 browser checks on every screen: previews of PDF, STEP, DXF and Excel, search, the inquiry assistant, a FEM run, reload, phone width | all pass, no console errors |
-| 37 browser checks that the expected results printed in the course are what the program shows | all pass |
+| 63 unit and integration tests: the scan of the demo company (308 files, 13 tools in three folder conventions and among loose files, nothing left for review), record content against the documents, search, similarity, scores, plan against actual, economy, rescan after changes, corrections, backup and restore. One test types values into rows that came from files, removes rows, and checks that a scan and a full rescan leave all of it as typed | all pass |
+| 57 browser checks on every screen: previews of PDF, STEP, DXF and Excel, search, the inquiry assistant, a FEM run, reload, phone width | all pass, no console errors |
+| 47 browser checks that the expected results printed in the course are what the program shows | all pass |
+| 24 browser checks that edit rows the scan created, delete one, run a full rescan and then read the tool's change history | all pass |
 | 15 checks of the desktop program on Linux: folder scan from disk, database file, restart, and refusal of foreign origins, cross-site requests and path traversal | all pass |
 | Windows program | builds; not yet run on a Windows machine |
 
@@ -459,4 +506,6 @@ flowchart TB
 - Scanned paper without a text layer is indexed by name and folder. There is no OCR.
 - Difficulty and performance are rules with default points, not fitted models. The framework paper (Menon et al. 2026) uses trained models on a synthetic data set; a company that wants fitted models needs its own history first, and this program is a way to collect it.
 - Similarity weights are defaults.
-- One user at a time. No access rights, no approval workflow, no CAD integration. The program does not replace an ERP system.
+- One user at a time. The name under Settings says who made a change; it is not a login. No access rights, no approval workflow, no CAD integration. The program does not replace an ERP system: hours are read from calculation and post-calculation sheets or typed, not booked.
+- Planned dates need a document that states them (order confirmation, time plan) or a person who types them. A tool with neither shows "no date" and is counted as such.
+- The checks of version 1.1 follow a review by an AI agent in the role of a department manager with twenty years in tooling. That is a structured reading of the program, not the judgement of a real manager; the next step is the same review by people who run a toolroom.

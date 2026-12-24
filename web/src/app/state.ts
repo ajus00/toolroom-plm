@@ -7,7 +7,8 @@ import { SearchIndex } from '../core/search';
 import { Similarity } from '../core/similarity';
 import { scanSource, type ScanProgress, type ScanReport } from '../core/ingest/pipeline';
 import { FileListSource, HandleSource, NativeSource, ZipSource, type FileSource } from '../core/ingest/source';
-import type { FileRec, ID, Item } from '../core/types';
+import type { Edited, FileRec, ID, Item } from '../core/types';
+import { asOf, forceFactor } from '../core/scoring';
 import { newId } from '../core/types';
 import { browserEnv } from './env';
 
@@ -226,12 +227,63 @@ export function blankItem(over: Partial<Item> = {}): Item {
   return { id: newId('i'), number: '', name: '', phase: db.profile.phases[0].id, parts: [], attrs: {}, prov: {}, ops: [], stations: [], bom: [], tryouts: [], changes: [], maint: [], quotes: [], milestones: [], checks: {}, tags: [], created: now, updated: now, by: 'user', ...over };
 }
 
+/** The name typed under Settings > Your name; stamped on every value and row a person changes. */
+export const userName = (): string => (db.meta.settings.user || '').trim();
+
+/** The day the planning screens judge by: today, or the day after the newest file when only the demo is loaded. */
+export const planDay = () => asOf(db);
+
 /** Saves a tool after an edit by the user. `keys` are the fields the user set, so a scan leaves them alone. */
 export async function saveItem(it: Item, keys: string[] = [], note?: string) {
   const now = Date.now();
-  for (const k of keys) it.prov[k] = { by: 'user', at: now };
+  const user = userName() || undefined;
+  for (const k of keys) it.prov[k] = { by: 'user', user, at: now };
+  if (keys.includes('phase')) it.phaseAt = now;
+  if (keys.includes('material') || keys.includes('attrs.material')) refreshForces(it);
   it.updated = now;
   await db.putItem(it, note);
+}
+
+/** After the sheet material changed: the force estimates from the part model follow the new shear strength. */
+export function refreshForces(it: Item) {
+  const feat = db.partsOf(it).map(p => p.feat).find(f => f && f.isSheet);
+  if (!feat) return;
+  const matId = typeof it.attrs.material === 'string' ? it.attrs.material : undefined;
+  const k = forceFactor(db.profile, matId);
+  const label = db.profile.materials.find(m => m.id === matId)?.label || 'mild steel';
+  if (it.prov.pressKN?.by === 'engine' && feat.pressKN) {
+    it.attrs.pressKN = Math.round(feat.pressKN * k);
+    it.prov.pressKN = { ...it.prov.pressKN, note: `estimate from the part model for ${label}${k !== 1 ? ` (mild steel value x ${k})` : ''}, not from a document`, at: Date.now() };
+  }
+  if (it.prov.stationPlan?.by === 'engine' && feat.stations && feat.stations.length === it.stations.length)
+    it.stations.forEach((s, i) => { const f = feat.stations![i].F; s.forceKN = f ? Math.round(f * k * 10) / 10 : undefined; });
+}
+
+const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '') || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b));
+
+/**
+ * Marks the fields a person changed on a row (a tryout issue, a maintenance event, a milestone ...),
+ * so that no later scan rewrites them. Returns the names of the changed fields.
+ */
+export function stampRow<T extends Edited>(row: T, before: Record<string, unknown> | undefined, values: Record<string, unknown>): string[] {
+  const changed = Object.keys(values).filter(k => !same(before ? before[k] : undefined, values[k]));
+  if (changed.length) {
+    row.userKeys = [...new Set([...(row.userKeys || []), ...changed])];
+    row.editedBy = userName() || undefined;
+    row.editedAt = Date.now();
+  }
+  return changed;
+}
+
+/** "Cost 3 800 → 4 200": what a change did, for the activity log. */
+export function changeText(labels: Record<string, string>, before: Record<string, unknown> | undefined, values: Record<string, unknown>): string {
+  const show = (v: unknown) => (v === undefined || v === null || v === '' ? 'empty' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : Array.isArray(v) ? v.join(', ') : String(v).slice(0, 60));
+  const parts: string[] = [];
+  for (const k of Object.keys(values)) {
+    if (same(before ? before[k] : undefined, values[k])) continue;
+    parts.push(before && before[k] !== undefined && before[k] !== '' ? `${labels[k] || k} ${show(before[k])} → ${show(values[k])}` : `${labels[k] || k} ${show(values[k])}`);
+  }
+  return parts.slice(0, 6).join('; ') + (parts.length > 6 ? ` and ${parts.length - 6} more` : '');
 }
 
 export function download(name: string, data: Uint8Array | string, type = 'application/octet-stream') {

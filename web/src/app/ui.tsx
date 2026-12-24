@@ -3,7 +3,7 @@
 import { signal } from '@preact/signals';
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { FileRec, ID, Item, Prov } from '../core/types';
+import type { Edited, FileRec, ID, Item, Prov } from '../core/types';
 import { db, go, openFile } from './state';
 
 // ---------------------------------------------------------------- icons
@@ -150,13 +150,38 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
   return <div class="seg" role="group">{options.map(([v, l]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}</div>;
 }
 
-const PROV_TEXT: Record<Prov['by'], string> = { scan: 'Read from a file by the scan', engine: 'Computed from the part geometry', user: 'Entered by a person' };
+const PROV_TEXT: Record<Prov['by'], string> = { scan: 'Read from a file by the scan', engine: 'Computed by the program', user: 'Entered by a person' };
 /** The dot beside a value that tells where it came from. */
 export function ProvDot({ p }: { p?: Prov }) {
   if (!p) return null;
   const f = p.file ? db.files.get(p.file) : undefined;
-  const title = `${PROV_TEXT[p.by]}${p.note ? ': ' + p.note : ''}${f ? '\n' + f.path : ''}${f ? '\nClick to open the file' : ''}`;
+  const who = p.by === 'user' ? `Entered by ${p.user || 'a person'}${p.at ? ', ' + day(p.at) : ''}. A rescan keeps it.` : PROV_TEXT[p.by];
+  const title = `${who}${p.note ? ': ' + p.note : ''}${f ? '\n' + f.path : ''}${f ? '\nClick to open the file' : ''}`;
   return <span class={`prov ${p.by}`} title={title} style={f ? 'cursor:pointer' : ''} onClick={f ? (e: Event) => { e.stopPropagation(); openFile.value = f.id; } : undefined} />;
+}
+
+/** The mark on a row a person has worked on: which fields were typed, by whom and when. */
+export function EditedDot({ row, labels }: { row: Edited; labels?: Record<string, string> }) {
+  if (!row.userKeys?.length) return null;
+  const names = row.userKeys.map(k => labels?.[k] || k).join(', ');
+  return <span class="prov user" title={`Typed${row.editedBy ? ' by ' + row.editedBy : ''}${row.editedAt ? ', ' + day(row.editedAt) : ''}: ${names}.\nA rescan keeps these values.`} />;
+}
+
+/** Whole days from one ISO day to another. */
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+
+/** A table as a CSV file that Excel opens directly. Numbers use a decimal comma when Settings say so. */
+export function toCsv(rows: (string | number | boolean | undefined | null)[][]): string {
+  const comma = !!db.meta.settings.decimalComma;
+  const cell = (v: unknown) => {
+    if (v === undefined || v === null) return '';
+    if (typeof v === 'number') return Number.isFinite(v) ? (comma ? String(v).replace('.', ',') : String(v)) : '';
+    if (typeof v === 'boolean') return v ? 'yes' : 'no';
+    // a cell that starts like a formula is text for a spreadsheet, not a formula
+    const t = /^[=+@]/.test(String(v)) ? "'" + String(v) : String(v);
+    return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  return '\ufeffsep=;\n' + rows.map(r => r.map(cell).join(';')).join('\n');
 }
 
 const thumbs = new Map<ID, string | null>();

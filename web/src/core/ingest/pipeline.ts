@@ -10,17 +10,21 @@
 //                 filled from the files; every value remembers the file it came from
 //   8  review     what the scan was unsure about is queued for the user instead of guessed
 //
-// The scan only reads. A value the user has typed is never overwritten by a later scan.
+// The scan only reads. A value a person has typed is never overwritten by a later scan: not a field
+// of the tool, and not a field of a row (a tryout issue, a maintenance event, a milestone ...).
+// Each row remembers which of its fields were typed (userKeys) and where in its file it came from
+// (srcKey), so even a full rescan puts the file's values around the typed ones.
 
 import type { Db } from '../db';
-import type { BomLine, Change, FileRec, ID, Item, Lesson, MaintEvent, Part, Press, Prov, Quote, Source, Tryout, TryoutIssue, LearnedRule } from '../types';
-import { newId } from '../types';
+import type { BomLine, Change, Edited, FileRec, ID, Item, Lesson, MaintEvent, Milestone, Part, Press, Prov, Quote, Source, Tryout, TryoutIssue, LearnedRule } from '../types';
+import { newId, SCAN_VERSION } from '../types';
+import { forceFactor } from '../scoring';
 import type { Profile } from '../profile';
 import { extOf, fold, keywordsOf, stemOf } from '../text';
 import { Classifier } from './classify';
 import { kindOf, isTempName, SKIP_DIRS } from './kinds';
 import { inferStructure, type ProjectGuess, type ScanEntry } from './structure';
-import { findTerms, parseRevision, pickTotal, revRank } from './entities';
+import { deliveryWeekDate, findTerms, parseRevision, pickTotal, revRank } from './entities';
 import { extractFile, type ExtractEnv, type Extracted } from './extract';
 import type { FileSource } from './source';
 import type { SheetData } from './extract/ooxml';
@@ -243,8 +247,10 @@ export async function scanSource(db: Db, src: FileSource, env: ExtractEnv, opts:
   for (const p of db.parts.values()) if (p.number) partsByNumber.set(fold(p.number), p);
   const touchedParts = new Map<ID, Part>();
   const newLessons: Lesson[] = [];
+  const fixedLessons: Lesson[] = [];
   const lessonKeys = new Set<string>();
-  for (const l of db.lessons.values()) lessonKeys.add((l.item || '') + '|' + fold(l.title));
+  const lessonByKey = new Map<string, Lesson>();
+  for (const l of db.lessons.values()) { const k = (l.item || '') + '|' + fold(l.title); lessonKeys.add(k); lessonByKey.set(k, l); }
   const filesByItem = new Map<ID, FileRec[]>();
   for (const f of recs) if (f.item) { const l = filesByItem.get(f.item); if (l) l.push(f); else filesByItem.set(f.item, [f]); }
   let built = 0;
@@ -256,7 +262,12 @@ export async function scanSource(db: Db, src: FileSource, env: ExtractEnv, opts:
     if (part) touchedParts.set(part.id, part);
     for (const l of lessonsFromItem(it, profile, now)) {
       const k = (l.item || '') + '|' + fold(l.title);
-      if (!lessonKeys.has(k)) { lessonKeys.add(k); newLessons.push(l); }
+      if (!lessonKeys.has(k)) { lessonKeys.add(k); newLessons.push(l); continue; }
+      // a lesson nobody has edited follows the record: its operation comes from the documented station plan
+      const old = lessonByKey.get(k);
+      if (old && old.by === 'scan' && old.updated === old.created && old.origin === 'tryout' && (old.ops.join() !== l.ops.join() || old.station !== l.station)) {
+        old.ops = l.ops; old.station = l.station; fixedLessons.push(old);
+      }
     }
     built++;
     if (built % 10 === 0) progress({ stage: 'build', done: built, total: structure.projects.length });
@@ -285,11 +296,13 @@ export async function scanSource(db: Db, src: FileSource, env: ExtractEnv, opts:
   await db.putFiles([...recs, ...gone], true);
   await db.putItems(touchedItems);
   await db.putParts([...touchedParts.values()]);
-  if (newLessons.length) await db.putLessons(newLessons);
+  if (newLessons.length || fixedLessons.length) await db.putLessons([...newLessons, ...fixedLessons]);
   const byCat: Record<string, number> = {};
   let review = 0, bytes = 0;
   for (const f of recs) { byCat[f.cat] = (byCat[f.cat] || 0) + 1; bytes += f.size; if (needsReview(f)) review++; }
   source.lastScan = Date.now();
+  // every file went through the current readers: the folder is up to date with this version
+  if (opts.force || unchanged === 0) source.scanVersion = SCAN_VERSION;
   source.stats = { files: recs.length, bytes, items: touchedItems.length, ms: Date.now() - t0 };
   await db.putSource(source);
   await db.saveMeta();
@@ -435,19 +448,26 @@ export function buildItem(it: Item, g: ProjectGuess, files: FileRec[], side: Map
   }
 
   // strip and press: stated in documents, otherwise the engine's estimate (marked as such)
-  const docs = live.filter(f => f.meta && (f.meta.stations || f.meta.stripW || f.meta.pitch || f.meta.pressKN)).sort((a, b) => ((b.cat === 'strip' ? 2 : b.cat === 'quote' ? 1 : 0) - (a.cat === 'strip' ? 2 : a.cat === 'quote' ? 1 : 0)) || latestFirst(a, b));
-  const pick = (k: 'stations' | 'stripW' | 'pitch' | 'pressKN') => docs.find(f => f.meta![k] !== undefined);
+  type DocKey = 'stations' | 'stripW' | 'pitch' | 'pressKN' | 'util';
+  const docRank = (f: FileRec) => (f.cat === 'strip' ? 2 : f.cat === 'quote' ? 1 : 0);
+  const docs = live.filter(f => f.meta && (f.meta.stations || f.meta.stripW || f.meta.pitch || f.meta.pressKN || f.meta.util)).sort((a, b) => (docRank(b) - docRank(a)) || latestFirst(a, b));
+  const pick = (k: DocKey) => docs.find(f => f.meta![k] !== undefined);
+  const matId = typeof it.attrs.material === 'string' ? it.attrs.material : undefined;
+  const matLabel = profile.materials.find(m => m.id === matId)?.label;
+  // the part model is analysed as mild steel during the scan; cutting and bending forces follow the shear strength
+  const factor = forceFactor(profile, matId);
   const est: Prov | undefined = feat && model ? { by: 'engine', file: model.id, note: 'estimate from the part model, not from a document', at: now } : undefined;
-  const fromDoc = (key: string, mk: 'stations' | 'stripW' | 'pitch' | 'pressKN', fallback: number | undefined) => {
+  const fromDoc = (key: string, mk: DocKey, fallback: number | undefined, note?: string) => {
     const f = pick(mk);
     if (f) setAttr(it, key, f.meta![mk], scanProv(f, 'stated in ' + f.name));
-    else if (fallback !== undefined && est && it.prov[key]?.by !== 'scan') setAttr(it, key, fallback, est);
+    else if (fallback !== undefined && est && it.prov[key]?.by !== 'scan') setAttr(it, key, fallback, note ? { ...est, note } : est);
   };
   fromDoc('stations', 'stations', feat?.stations?.length);
   fromDoc('stripW', 'stripW', feat?.stripW);
   fromDoc('pitch', 'pitch', feat?.stripPitch);
-  fromDoc('pressKN', 'pressKN', feat?.pressKN && feat.pressKN < 20000 ? feat.pressKN : undefined);
-  if (feat?.stripUtil && est) setAttr(it, 'util', feat.stripUtil, est);
+  fromDoc('pressKN', 'pressKN', feat?.pressKN && feat.pressKN < 20000 ? Math.round(feat.pressKN * factor) : undefined,
+    `estimate from the part model for ${matLabel || 'mild steel'}${factor !== 1 ? ` (mild steel value x ${factor})` : ''}, not from a document`);
+  fromDoc('util', 'util', feat?.stripUtil);
 
   // operations
   if (!userSet('ops')) {
@@ -460,57 +480,102 @@ export function buildItem(it: Item, g: ProjectGuess, files: FileRec[], side: Map
     const order = profile.ops.map(o => o.id);
     it.ops = [...ops].filter(o => order.includes(o)).sort((a, b) => order.indexOf(a) - order.indexOf(b));
   }
-  if (!userSet('stations') && feat?.stations && (!it.stations.length || it.prov.stationPlan?.by === 'engine')) {
-    it.stations = feat.stations.map((s, i) => ({ no: i + 1, op: ENGINE_OP[s.op] || s.op, desc: s.name, forceKN: s.F }));
-    it.prov.stationPlan = { by: 'engine', file: model!.id, note: 'station plan proposed from the part model', at: now };
+
+  // station plan: the strip layout's own list of operations is the plan; without one, the part model's
+  // proposal stands in and is marked as a proposal. A plan a person has edited is left alone.
+  const planTyped = it.prov.stationPlan?.by === 'user' || (userSet('stations') && it.stations.length > 0 && it.prov.stationPlan?.by !== 'engine' && it.prov.stationPlan?.by !== 'scan');
+  if (!planTyped) {
+    const layout = live.filter(f => f.meta?.stationOps && f.meta.stationOps.length >= 2 && f.latest !== false && !f.dup).sort((a, b) => (docRank(b) - docRank(a)) || latestFirst(a, b))[0];
+    if (layout) {
+      it.stations = layout.meta!.stationOps!.map((s, i) => ({ no: i + 1, op: s.op || 'other', desc: s.name }));
+      it.prov.stationPlan = scanProv(layout, 'operations listed in ' + layout.name);
+    } else if (feat?.stations && (!it.stations.length || it.prov.stationPlan?.by === 'engine')) {
+      it.stations = feat.stations.map((s, i) => ({ no: i + 1, op: ENGINE_OP[s.op] || s.op, desc: s.name, forceKN: s.F ? Math.round(s.F * factor * 10) / 10 : undefined }));
+      it.prov.stationPlan = { by: 'engine', file: model!.id, note: 'station plan proposed from the part model', at: now };
+    }
+  }
+
+  // who designs it, how long it is guaranteed to last, how it is set up in the press
+  const who = vote(live.filter(f => f.meta?.designer && f.latest !== false).map(f => [f.meta!.designer!, f.cat === 'meeting' || f.cat === 'tool_drawing' || f.cat === 'strip' ? 2 : 1] as [string, number]));
+  if (who) { const f = live.find(x => x.meta?.designer === who); setAttr(it, 'designer', who, scanProv(f, 'named as designer in ' + (f?.name || 'a document'))); }
+  const lifeDoc = live.filter(f => f.meta?.lifeStrokes && f.latest !== false).sort((a, b) => ((b.cat === 'order' ? 2 : b.cat === 'quote' ? 1 : 0) - (a.cat === 'order' ? 2 : a.cat === 'quote' ? 1 : 0)) || latestFirst(a, b))[0];
+  if (lifeDoc) setAttr(it, 'lifeStrokes', lifeDoc.meta!.lifeStrokes, scanProv(lifeDoc, 'guaranteed life stated in ' + lifeDoc.name));
+  const setupDoc = live.filter(f => f.meta?.setup && (f.meta.setup.shutH || f.meta.setup.spm) && f.cat !== 'tryout' && f.latest !== false).sort(latestFirst)[0];
+  if (setupDoc) {
+    const su = setupDoc.meta!.setup!;
+    const sp = scanProv(setupDoc, 'set-up sheet ' + setupDoc.name);
+    setAttr(it, 'press', su.press, sp);
+    setAttr(it, 'shutH', su.shutH, sp);
+    setAttr(it, 'spm', su.spm, sp);
+    setAttr(it, 'lubricant', su.lube, sp);
   }
 
   // quotations
   const lost = live.some(f => f.meta?.flags?.includes('lost')) || (g.dir || '').split('/').some(s => LOST_DIR.test(fold(s))) || live.some(f => f.dir.split('/').some(s => LOST_DIR.test(fold(s))));
   const won = live.some(f => WON_CATS.has(f.cat));
+  const auto: Quote['outcome'] = won ? 'won' : lost ? 'lost' : 'open';
+  const keyed = (r: Edited | undefined, k: string) => !!r?.userKeys?.includes(k);
+  const outcomeOf = (old: Quote | undefined): Quote['outcome'] => (!old ? auto : keyed(old, 'outcome') ? old.outcome : won ? 'won' : old.outcome !== 'open' ? old.outcome : auto);
   const quoteFiles = live.filter(f => f.cat === 'quote' && f.meta?.amounts?.length && f.latest !== false && !f.dup);
-  const costFile = live.filter(f => f.meta?.cost).sort(latestFirst)[0];
-  const keepQuotes = it.quotes.filter(q => !q.file || !files.some(f => f.id === q.file));
+  const calcFile = live.filter(f => f.meta?.cost && !f.meta.cost.post && !f.dup).sort(latestFirst)[0];
+  const postFile = live.filter(f => f.meta?.cost?.post && !f.dup).sort(latestFirst)[0];
   const scanQuotes: Quote[] = [];
+  const itemNo = fold(it.number);
   for (const f of quoteFiles) {
     const total = pickTotal(f.meta!.amounts!);
     if (!total) continue;
     const old = it.quotes.find(q => q.file === f.id);
-    const no = (f.meta!.ids || []).find(x => fold(x) !== fold(it.number) && /^(q|o|of|off)/i.test(x)) || (f.meta!.ids || []).find(x => fold(x) !== fold(it.number));
-    scanQuotes.push({
-      id: old ? old.id : newId('q'), no, date: f.meta!.dates?.[0] || isoDay(f.mtime), price: total.value, currency: total.currency, file: f.id,
-      outcome: old && old.outcome !== 'open' ? old.outcome : won ? 'won' : lost ? 'lost' : 'open', reason: old?.reason, actualCost: old?.actualCost, actualHours: old?.actualHours,
-      hoursDesign: old?.hoursDesign, hoursMake: old?.hoursMake, hoursTryout: old?.hoursTryout, material: old?.material, leadWeeks: old?.leadWeeks,
-    });
+    // the quotation's own number: the line that names it, else a number that looks like one. Never the part number.
+    const no = f.meta!.quoteNo || (f.meta!.ids || []).find(x => fold(x) !== itemNo && /^(q|of|off|ang)[\s\-_]?\d/i.test(x));
+    const q = mergeRow(old, { id: newId('q'), date: f.meta!.dates?.[0] || isoDay(f.mtime), price: total.value, currency: total.currency, file: f.id, outcome: auto, leadWeeks: f.meta!.leadWeeks });
+    q.outcome = outcomeOf(old);
+    if (!keyed(old, 'no')) q.no = no;
+    scanQuotes.push(q);
   }
   scanQuotes.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-  if (costFile && costFile.meta!.cost) {
-    const c = costFile.meta!.cost;
+  const setQ = <K extends keyof Quote>(q: Quote, k: K, v: Quote[K]) => { if (v !== undefined && !keyed(q, k as string)) q[k] = v; };
+  if (calcFile) {
+    const c = calcFile.meta!.cost!;
     let q = scanQuotes[scanQuotes.length - 1];
-    if (!q) { q = { id: newId('q'), date: isoDay(costFile.mtime), outcome: won ? 'won' : lost ? 'lost' : 'open', file: costFile.id }; scanQuotes.push(q); }
-    q.hoursDesign = c.hoursDesign || undefined; q.hoursMake = c.hoursMake || undefined; q.hoursTryout = c.hoursTryout || undefined; q.material = c.material || undefined;
-    const cp = scanProv(costFile, 'cost calculation ' + costFile.name);
+    if (!q) {
+      const old = it.quotes.find(x => x.file === calcFile.id);
+      q = mergeRow(old, { id: newId('q'), date: isoDay(calcFile.mtime), outcome: auto, file: calcFile.id });
+      q.outcome = outcomeOf(old);
+      scanQuotes.push(q);
+    }
+    setQ(q, 'hoursDesign', c.hoursDesign || undefined); setQ(q, 'hoursMake', c.hoursMake || undefined); setQ(q, 'hoursTryout', c.hoursTryout || undefined);
+    setQ(q, 'material', c.material || undefined); setQ(q, 'rate', c.rate || undefined); setQ(q, 'calcCost', c.total || undefined); setQ(q, 'calcFile', calcFile.id);
+    const cp = scanProv(calcFile, 'cost calculation ' + calcFile.name);
     setAttr(it, 'hoursDesign', c.hoursDesign || undefined, cp);
     setAttr(it, 'hoursMake', c.hoursMake || undefined, cp);
     setAttr(it, 'hoursTryout', c.hoursTryout || undefined, cp);
   }
+  // a post-calculation is the actual outcome; it never replaces what was quoted
+  if (postFile) {
+    const c = postFile.meta!.cost!;
+    const q = [...scanQuotes].reverse().find(x => x.outcome === 'won') || scanQuotes[scanQuotes.length - 1];
+    if (q) {
+      setQ(q, 'actualDesign', c.hoursDesign || undefined); setQ(q, 'actualMake', c.hoursMake || undefined); setQ(q, 'actualTryout', c.hoursTryout || undefined);
+      setQ(q, 'actualMaterial', c.material || undefined); setQ(q, 'actualHours', (c.hoursDesign + c.hoursMake + c.hoursTryout) || undefined);
+      setQ(q, 'actualCost', c.total || undefined); setQ(q, 'postFile', postFile.id);
+      if (!q.rate && c.rate) q.rate = c.rate;
+    }
+  }
+  // quotations typed by hand stay, and so does one a person worked on whose file is no longer the latest
+  const keepQuotes = it.quotes.filter(q => !scanQuotes.some(x => x.id === q.id) && (!q.file || !files.some(f => f.id === q.file) || !!q.userKeys?.length));
   it.quotes = [...keepQuotes, ...scanQuotes];
   const wonQuote = [...it.quotes].reverse().find(q => q.outcome === 'won' && q.price);
   if (wonQuote) setAttr(it, 'price', wonQuote.price, scanProv(files.find(f => f.id === wonQuote.file), 'price of the accepted quotation'));
 
-  // tables: bill of materials, maintenance log, tryout issues (only from files read in this scan)
+  // tables: bill of materials and maintenance log (only from files read in this scan)
   for (const f of live) {
     const s = side.get(f.id);
     if (!s) continue;
-    if (s.bom && s.bom.length && f.latest !== false && !f.dup) {
-      it.bom = [...it.bom.filter(b => b.file !== f.id), ...s.bom.map(b => ({ ...b, file: f.id }))];
-    }
-    if (s.maint && s.maint.length && !f.dup) {
-      it.maint = [...it.maint.filter(m => m.file !== f.id), ...s.maint.map(m => ({ ...m, file: f.id }))].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    }
+    if (s.bom && s.bom.length && f.latest !== false && !f.dup) it.bom = mergeRows(it.bom, s.bom, f.id, bomKey);
+    if (s.maint && s.maint.length && !f.dup) it.maint = mergeRows(it.maint, s.maint, f.id, maintKey).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   }
-  const strokes = Math.max(0, ...it.maint.map(m => m.strokes || 0));
-  if (strokes && (!it.strokes || it.strokes < strokes)) it.strokes = strokes;
+  const counted = it.maint.filter(m => m.strokes).sort((a, b) => (b.strokes || 0) - (a.strokes || 0))[0];
+  if (counted && (!it.strokes || it.strokes < counted.strokes!)) { it.strokes = counted.strokes; it.strokesAt = counted.date; it.strokesBy = undefined; }
 
   // tryout loops: one per loop number; the report gives the issues, measurement sheets and notes join it
   const tryFiles = live.filter(f => f.cat === 'tryout' && (f.kind === 'doc' || f.kind === 'pdf' || f.kind === 'sheet' || f.kind === 'text') && !f.dup).sort((a, b) => a.mtime - b.mtime);
@@ -530,10 +595,22 @@ export function buildItem(it: Item, g: ProjectGuess, files: FileRec[], side: Map
     }
     if (!(t.files || []).includes(f.id)) (t.files = t.files || []).push(f.id);
     const day = f.meta?.dates?.[0] || isoDay(f.mtime);
-    if (!t.date || day < t.date) t.date = day;
+    if (!keyed(t, 'date') && (!t.date || day < t.date)) t.date = day;
+    if (!t.press && f.meta?.setup?.press && f.kind !== 'sheet') t.press = f.meta.setup.press;
     if (table.length) {
-      const keep = t.issues.filter(i => i.cause || i.action).filter(i => !table.some(x => fold(x.desc) === fold(i.desc)));
-      t.issues = [...keep, ...table];
+      // rows of this file are matched again by what the file called them; typed fields stay
+      const tag = f.id + '|';
+      const pool = new Map<string, TryoutIssue[]>();
+      const others: TryoutIssue[] = [];
+      for (const i of t.issues) {
+        if (i.srcKey && !i.srcKey.startsWith(tag)) { others.push(i); continue; }
+        const k = i.srcKey ? i.srcKey.slice(tag.length) : fold(i.desc);
+        const l = pool.get(k); if (l) l.push(i); else pool.set(k, [i]);
+      }
+      const merged = table.map(x => { const k = fold(x.desc); return { ...mergeRow(pool.get(k)?.shift(), x), srcKey: tag + k }; });
+      // not in the file (any more): kept when a person typed it or worked on it
+      const rest = [...pool.values()].flat().filter(i => i.userKeys?.length || (!i.srcKey && (i.cause || i.action)));
+      t.issues = [...others, ...rest, ...merged];
     } else if (!t.issues.length && f.kind !== 'sheet' && f.meta?.problems) {
       t.issues = f.meta.problems.slice(0, 6).map(p => ({ id: newId('i'), problem: p, desc: profile.problems.find(d => d.id === p)?.label || p }));
     }
@@ -546,18 +623,32 @@ export function buildItem(it: Item, g: ProjectGuess, files: FileRec[], side: Map
     const t = n ? it.tryouts.find(x => x.loop === n) : undefined;
     if (t && !(t.files || []).includes(f.id)) (t.files = t.files || []).push(f.id);
   }
+  // measurements of a loop: the newest measurement sheet filed with it
+  for (const t of it.tryouts) {
+    if (keyed(t, 'meas')) continue;
+    const sheets = live.filter(f => f.meta?.meas && (t.files || []).includes(f.id)).sort((a, b) => b.mtime - a.mtime);
+    if (sheets.length) t.meas = sheets[0].meta!.meas;
+  }
 
-  // engineering changes
+  // engineering changes: one per change document; what a person has filled in is never rewritten
   for (const f of live.filter(x => x.cat === 'change' && !x.dup)) {
-    if (it.changes.some(c => c.files?.includes(f.id))) continue;
-    const no = (f.meta?.ids || []).find(x => /^(ecr|eco|ecn|ae|cr)/i.test(x));
+    const old = it.changes.find(c => c.files?.includes(f.id));
+    const stemTitle = stemOf(f.name).replace(/[_]+/g, ' ');
+    const body = f.meta?.change;
+    const said = (body?.desc || '').split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(x => x.length >= 16 && !(itemNo && fold(x).replace(/[^a-z0-9]/g, '').length <= itemNo.replace(/[^a-z0-9]/g, '').length + 10 && fold(x).includes(itemNo)));
+    const title = said.length ? said[0].replace(/[.]$/, '').slice(0, 90) : stemTitle;
     const total = f.meta?.amounts ? pickTotal(f.meta.amounts) : undefined;
-    const c: Change = { id: newId('c'), no, date: f.meta?.dates?.[0] || isoDay(f.mtime), origin: /kund|customer|kunde/.test(fold(f.kw || '')) ? 'customer' : 'internal', title: stemOf(f.name).replace(/[_]+/g, ' '),
-      status: 'requested', cost: total?.value, files: [f.id] };
-    it.changes.push(c);
+    const fresh: Change = { id: newId('c'), no: (f.meta?.ids || []).find(x => /^(ecr|eco|ecn|ae|cr)/i.test(x)), date: f.meta?.dates?.[0] || isoDay(f.mtime),
+      origin: /kund|customer|kunde/.test(fold((f.kw || '') + ' ' + (body?.desc || ''))) ? 'customer' : 'internal', title, desc: body?.desc, status: 'requested', cost: total?.value,
+      days: body?.weeks ? body.weeks * 7 : undefined, revTo: body?.revTo, files: [f.id] };
+    if (!old) { it.changes.push(fresh); continue; }
+    for (const k of ['no', 'date', 'desc', 'cost', 'days', 'revTo'] as const) if (old[k] === undefined && fresh[k] !== undefined && !keyed(old, k)) (old as any)[k] = fresh[k];
+    if (!keyed(old, 'title') && old.title === stemTitle && title !== stemTitle) old.title = title;
+    if (!keyed(old, 'origin') && old.origin === 'internal' && fresh.origin === 'customer') old.origin = 'customer';
   }
 
   // lifecycle phase from the kinds of documents that exist
+  const phaseBefore = it.phase;
   if (!userSet('phase')) {
     const has = (...c: string[]) => c.some(x => cats.has(x));
     let phase = 'inquiry';
@@ -572,24 +663,191 @@ export function buildItem(it: Item, g: ProjectGuess, files: FileRec[], side: Map
     it.phase = phase;
     it.prov.phase = scanProv(undefined, 'latest kind of document found in the folder');
   }
-  // tryout results follow the phase: approved tools closed their last loop
+  // tryout results follow the phase: approved tools closed their last loop. A result a person set stays.
   const closed = ['approved', 'production', 'retired'].includes(it.phase);
   it.tryouts.forEach((t, i) => {
+    if (keyed(t, 'result')) return;
     const last = i === it.tryouts.length - 1;
     const open = t.issues.some(x => x.solved === false);
     if (last) t.result = closed ? 'approved' : open || !t.issues.length ? 'open' : 'rework';
     else t.result = 'rework';
   });
 
-  // milestones from the first document of each phase
-  const firstOf = (...c: string[]) => { let m = Infinity; for (const f of live) if (c.includes(f.cat) && f.mtime < m) m = f.mtime; return Number.isFinite(m) ? isoDay(m) : undefined; };
-  const ms: [string, string | undefined][] = [['Inquiry received', firstOf('rfq', 'part_cad', 'part_drawing')], ['Quotation sent', firstOf('quote')], ['Order', firstOf('order')], ['Design', firstOf('strip', 'tool_cad', 'tool_drawing')],
-    ['Manufacture', firstOf('nc')], ['First tryout', firstOf('tryout')], ['Approval', firstOf('approval')]];
-  const userMs = it.milestones.filter(m => !ms.some(x => x[0] === m.name));
-  it.milestones = [...ms.filter(m => m[1]).map(m => { const old = it.milestones.find(x => x.name === m[0]); return { id: old ? old.id : newId('m'), name: m[0], due: old?.due, done: m[1] }; }), ...userMs];
+  // milestones: what was planned (time plan, order confirmation, quoted lead time) next to what the documents show
+  buildMilestones(it, live, files, now);
+  // a row a person removed stays removed, although its file is still in the folder
+  if (it.removed?.length) {
+    const gone = new Set(it.removed);
+    const keep = (list: ListName) => (r: any) => { const k = removedKey(list, r); return !k || !gone.has(k); };
+    it.bom = it.bom.filter(keep('bom')); it.maint = it.maint.filter(keep('maint')); it.changes = it.changes.filter(keep('changes'));
+    it.quotes = it.quotes.filter(keep('quotes')); it.milestones = it.milestones.filter(keep('milestones'));
+    it.tryouts = it.tryouts.filter(keep('tryouts'));
+    for (const t of it.tryouts) t.issues = t.issues.filter(keep('issues'));
+  }
+  const dlv = it.milestones.find(m => m.kind === 'delivery');
+  if (dlv?.due) setAttr(it, 'delivery', dlv.due, scanProv(files.find(f => f.id === dlv.dueFile), 'delivery date promised or planned'));
 
   if (live.length) { it.start = Math.min(...live.map(f => f.mtime)); it.end = Math.max(...live.map(f => f.mtime)); }
+  // when the tool entered its phase: the first document of that phase
+  if (it.phase !== phaseBefore || it.phaseAt === undefined) {
+    const KIND_OF: Record<string, string> = { inquiry: 'inquiry', quoted: 'quote', lost: 'quote', design: 'design', build: 'build', tryout: 'tryout', approved: 'approval', production: 'approval' };
+    const m = it.milestones.find(x => x.kind === KIND_OF[it.phase]);
+    const day = it.phase === 'production' ? (it.maint.find(x => x.date)?.date || m?.done) : (m?.began || m?.done);
+    if (!userSet('phase') || it.phaseAt === undefined) it.phaseAt = day ? Date.parse(day) : it.end;
+  }
   it.updated = now;
+}
+
+// ---------------------------------------------------------------- rows a person may have worked on
+
+export type ListName = 'bom' | 'maint' | 'changes' | 'quotes' | 'milestones' | 'tryouts' | 'issues';
+/**
+ * The name under which a removed row is remembered on the tool (Item.removed), so that the next scan
+ * does not bring it back. Empty for a row a person added: nothing would bring that back.
+ */
+export function removedKey(list: ListName, r: any): string {
+  if (!r) return '';
+  if (list === 'bom' || list === 'maint') return r.file && r.srcKey ? `${list}|${r.file}|${r.srcKey}` : '';
+  if (list === 'issues') return r.srcKey ? `issues|${r.srcKey}` : '';
+  if (list === 'tryouts') return r.files?.length ? `tryouts|${r.loop}` : '';
+  if (list === 'changes') return r.files?.length ? `changes|${r.files[0]}` : '';
+  if (list === 'quotes') return r.file || r.calcFile ? `quotes|${r.file || r.calcFile}` : '';
+  if (list === 'milestones') return r.kind ? `milestones|${r.kind}` : '';
+  return '';
+}
+
+/** A row read from a file, laid over the row already stored: typed fields stay, the rest follows the file. */
+export function mergeRow<T extends Edited & { id: ID }>(old: T | undefined, fresh: T): T {
+  if (!old) return fresh;
+  const out: any = { ...old };
+  const keep = new Set(old.userKeys || []);
+  for (const k of Object.keys(fresh)) {
+    if (k === 'id' || k === 'userKeys' || k === 'editedBy' || k === 'editedAt' || keep.has(k)) continue;
+    const v = (fresh as any)[k];
+    if (v === undefined || v === '') continue;       // the scan never erases what it cannot replace
+    out[k] = v;
+  }
+  return out as T;
+}
+
+const bomKey = (b: BomLine) => (b.pos || '') + '|' + fold(b.name);
+const maintKey = (m: MaintEvent) => (m.date || '') + '|' + (m.strokes ?? '') + '|' + m.type + '|' + fold(m.component || '');
+
+/** Replaces the rows of one file by what the file says now, keeping typed fields and rows a person worked on. */
+function mergeRows<T extends Edited & { id: ID; file?: ID }>(stored: T[], fresh: T[], fileId: ID, keyOf: (r: T) => string): T[] {
+  const others = stored.filter(r => r.file !== fileId);
+  const pool = new Map<string, T[]>();
+  for (const r of stored) {
+    if (r.file !== fileId) continue;
+    const k = r.srcKey || keyOf(r);
+    const l = pool.get(k); if (l) l.push(r); else pool.set(k, [r]);
+  }
+  const out: T[] = [];
+  for (const f of fresh) {
+    const k = keyOf(f);
+    out.push({ ...mergeRow(pool.get(k)?.shift(), { ...f, file: fileId }), srcKey: k });
+  }
+  for (const rest of pool.values()) for (const r of rest) if (r.userKeys?.length) out.push(r);
+  return [...others, ...out];
+}
+
+// ---------------------------------------------------------------- milestones
+
+interface StepDef { kind: string; name: string; cats: string[]; point?: boolean; plan?: RegExp; old?: string[] }
+/** The steps every tool order passes, in order. A point is a day; the others are periods with a start and an end. */
+export const STEPS: StepDef[] = [
+  { kind: 'inquiry', name: 'Inquiry received', cats: ['rfq', 'part_cad', 'part_drawing'], point: true },
+  { kind: 'quote', name: 'Quotation sent', cats: ['quote'], point: true },
+  { kind: 'order', name: 'Order', cats: ['order'], point: true, plan: /^(order|bestallning|auftrag|orderdatum)\b/ },
+  { kind: 'design', name: 'Design', cats: ['strip', 'tool_cad', 'tool_drawing'], plan: /konstru|design|engineering|\bcad\b/ },
+  { kind: 'build', name: 'Manufacture', cats: ['nc'], plan: /tillverk|manufact|fertigung|machining|bearbetning|\bbuild\b|montering|assembly/ },
+  { kind: 'tryout', name: 'Tryout', cats: ['tryout'], plan: /provn|tryout|try out|erprobung|intrimning|utprovning|inkorning/, old: ['First tryout'] },
+  { kind: 'approval', name: 'Approval', cats: ['approval'], point: true, plan: /godkann|approval|abnahme|freigabe|ppap|utfallsprov|buy ?off/ },
+  { kind: 'delivery', name: 'Delivery', cats: [], point: true, plan: /leverans|delivery|liefer|utleverans|shipment|frakt/ },
+];
+
+function buildMilestones(it: Item, live: FileRec[], files: FileRec[], now: number) {
+  void now;
+  const first = (cats: string[]) => { let m = Infinity; for (const f of live) if (cats.includes(f.cat) && f.mtime < m) m = f.mtime; return Number.isFinite(m) ? isoDay(m) : undefined; };
+  const began: Record<string, string | undefined> = {};
+  for (const s of STEPS) began[s.kind] = first(s.cats);
+  // a part file dated after the quotation is not the inquiry
+  if (began.inquiry && began.quote && began.inquiry > began.quote) began.inquiry = undefined;
+
+  // what was planned: the newest time plan, the delivery week of the order confirmation, the quoted lead time
+  const planFile = live.filter(f => f.meta?.plan && f.latest !== false && !f.dup).sort((a, b) => ((b.cat === 'planning' ? 1 : 0) - (a.cat === 'planning' ? 1 : 0)) || latestFirst(a, b))[0];
+  const planned: Record<string, { start?: string; due?: string; file?: ID }> = {};
+  const extra: { name: string; start?: string; due?: string }[] = [];
+  for (const row of planFile?.meta?.plan || []) {
+    const f = fold(row.name);
+    const s = STEPS.find(x => x.plan && x.plan.test(f));
+    if (s) { if (!planned[s.kind]) planned[s.kind] = { start: s.point ? undefined : row.start, due: row.end || row.start, file: planFile!.id }; }
+    else extra.push({ name: row.name, start: row.start, due: row.end });
+  }
+  // approval is expected when the planned tryout ends
+  if (!planned.approval && planned.tryout?.due) planned.approval = { due: planned.tryout.due, file: planned.tryout.file };
+  // the promise to the customer comes first: the delivery week on the order confirmation
+  const orderDoc = live.filter(f => f.meta?.deliveryWeek && (f.cat === 'order' || f.cat === 'planning') && f.latest !== false).sort((a, b) => ((b.cat === 'order' ? 1 : 0) - (a.cat === 'order' ? 1 : 0)) || latestFirst(a, b))[0];
+  if (orderDoc) planned.delivery = { due: deliveryWeekDate(orderDoc.meta!.deliveryWeek!, orderDoc.meta!.dates?.[0] || isoDay(orderDoc.mtime)), file: orderDoc.id };
+  else if (!planned.delivery && began.order) {
+    const q = [...it.quotes].reverse().find(x => x.outcome === 'won' && x.leadWeeks);
+    if (q) planned.delivery = { due: isoDay(Date.parse(began.order) + q.leadWeeks! * 7 * 86400000), file: q.file };
+  }
+
+  // what happened: a period is over on the day the next one shows its first document
+  const order = STEPS.map(s => s.kind);
+  const doneOf = (s: StepDef): { day?: string; note?: string } => {
+    if (s.kind === 'delivery') return began.approval ? { day: began.approval, note: 'date of the approval document' } : {};
+    if (s.point) return began[s.kind] ? { day: began[s.kind], note: 'first document of this kind' } : {};
+    for (const later of order.slice(order.indexOf(s.kind) + 1)) {
+      const nx = STEPS.find(x => x.kind === later)!;
+      if (began[later]) return { day: began[later]! < (began[s.kind] || '') ? began[s.kind] : began[later], note: 'the day ' + nx.name.toLowerCase() + ' shows its first document' };
+    }
+    return {};
+  };
+
+  // rows from version 1.0 carry no kind: they are recognised by name, and a planned date on them was typed
+  for (const m of it.milestones) {
+    if (m.kind) continue;
+    const s = STEPS.find(x => x.name === m.name || x.old?.includes(m.name));
+    if (!s || it.milestones.some(x => x !== m && x.kind === s.kind)) continue;
+    m.kind = s.kind;
+    if (m.due && !m.userKeys?.includes('due')) m.userKeys = [...(m.userKeys || []), 'due'];
+    if (s.old?.includes(m.name)) m.name = s.name;
+  }
+  const out: Milestone[] = [];
+  const used = new Set<Milestone>();
+  for (const s of STEPS) {
+    const old = it.milestones.find(m => m.kind === s.kind);
+    const p = planned[s.kind] || {};
+    const d = doneOf(s);
+    const b = s.point ? undefined : began[s.kind];
+    // a period needs a plan or a document of its own; that a later step exists does not show it
+    if (!old && !p.due && !p.start && !(s.point ? d.day : b)) continue;
+    const m: Milestone = old ? { ...old } : { id: newId('m'), name: s.name, kind: s.kind };
+    const uk = new Set(m.userKeys || []);
+    if (!uk.has('start')) m.start = p.start;
+    if (!uk.has('due')) { m.due = p.due; m.dueFile = p.due ? p.file : undefined; }
+    if (!uk.has('began')) m.began = b;
+    if (!uk.has('done')) { const shown = s.point || b || p.due || p.start ? d : {}; m.done = shown.day; m.doneNote = shown.note; }
+    if (old) used.add(old);
+    out.push(m);
+  }
+  // further rows of the time plan (hardening, material order ...) are milestones of their own
+  for (const e of extra) {
+    const kind = 'plan:' + fold(e.name);
+    const old = it.milestones.find(m => m.kind === kind);
+    const m: Milestone = old ? { ...old } : { id: newId('m'), name: e.name, kind };
+    const uk = new Set(m.userKeys || []);
+    if (!uk.has('start')) m.start = e.start;
+    if (!uk.has('due')) { m.due = e.due; m.dueFile = planFile!.id; }
+    if (old) used.add(old);
+    out.push(m);
+  }
+  // everything else was added by a person (or came from a plan that is gone but was worked on) and stays
+  for (const m of it.milestones) if (!used.has(m) && (!m.kind?.startsWith('plan:') || m.userKeys?.length || m.done)) out.push(m);
+  void files;
+  it.milestones = out;
 }
 
 function buildPart(it: Item, g: ProjectGuess, files: FileRec[], byNumber: Map<string, Part>, byId: Map<ID, Part>, profile: Profile, now: number): Part | null {
@@ -639,14 +897,19 @@ function buildPart(it: Item, g: ProjectGuess, files: FileRec[], byNumber: Map<st
 function lessonsFromItem(it: Item, profile: Profile, now: number): Lesson[] {
   const out: Lesson[] = [];
   const mat = typeof it.attrs.material === 'string' ? [it.attrs.material] : [];
+  const documented = !!it.prov.stationPlan && it.prov.stationPlan.by !== 'engine';
   for (const t of it.tryouts) {
     for (const i of t.issues) {
       if (!i.cause || !i.action || i.desc.length < 6) continue;
       const known = profile.problems.some(p => p.id === i.problem);
-      const st = i.station ? it.stations.find(s => s.no === i.station) : undefined;
+      // the operation: the station of a documented or typed plan, else the words of the issue. A proposal
+      // from the part model numbers its stations differently from the real tool and is never used here.
+      const st = i.station && documented ? it.stations.find(s => s.no === i.station) : undefined;
+      const said = findTerms(`${i.desc} ${i.cause} ${i.action}`, profile.ops).filter(o => o !== 'idle' && o !== 'sensor');
+      const ops = st && profile.ops.some(o => o.id === st.op) && st.op !== 'idle' ? [st.op] : said.slice(0, 2);
       out.push({
         id: newId('l'), title: i.desc.slice(0, 90), body: `Cause: ${i.cause}\nAction: ${i.action}`, kind: 'solution', origin: 'tryout', problems: known ? [i.problem] : [],
-        ops: st && profile.ops.some(o => o.id === st.op) ? [st.op] : [], materials: mat, item: it.id, part: it.parts[0], station: i.station,
+        ops, materials: mat, item: it.id, part: it.parts[0], station: i.station,
         impact: t.loop >= 3 ? 'high' : t.loop === 2 ? 'medium' : 'low', files: t.files, created: now, updated: now, by: 'scan',
       });
     }

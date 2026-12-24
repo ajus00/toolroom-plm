@@ -80,7 +80,7 @@ span:has(> svg:only-child) { display: inline-flex; flex: none; }
 .gauto { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
 .gauto.sm { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
-@media (max-width: 1180px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g3 { grid-template-columns: minmax(0, 1fr); } .cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .g2, .g3, .g4 { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- shell */
@@ -190,6 +190,10 @@ td { padding: 9px 12px; border-bottom: 1px solid var(--line-2); vertical-align: 
 tr:last-child td { border-bottom: 0; }
 tr.click { cursor: pointer; } tr.click:hover td { background: var(--green-soft); }
 td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+/* a table in a narrow side card: less air between the columns, the same at the edges */
+table.dense th, table.dense td { padding-left: 6px; padding-right: 6px; }
+table.dense tr > :first-child { padding-left: 14px; }
+table.dense tr > :last-child { padding-right: 14px; }
 
 /* ---------- tabs */
 .tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); }
@@ -243,6 +247,7 @@ input[type=range] { padding: 0; border: 0; background: none; accent-color: var(-
 .dial::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--surface); }
 .dial b { position: relative; font: 600 1rem var(--mono); }
 .note { padding: 10px 14px; border-radius: var(--r); background: var(--brass-soft); border-left: 4px solid var(--brass-bg); font-size: .875rem; }
+.note.warn { background: var(--warn-soft); border-left-color: var(--warn); }
 .note.info { background: var(--info-soft); border-left-color: var(--info); } .note.bad { background: var(--bad-soft); border-left-color: var(--bad); } .note.good { background: var(--good-soft); border-left-color: var(--good); }
 .empty { display: grid; gap: 10px; justify-items: center; padding: 44px 20px; text-align: center; color: var(--ink-2); }
 .empty svg { color: var(--ink-3); }
@@ -261,7 +266,7 @@ details.fold > div { padding: 0 14px 14px; }
 .facet button { display: flex; width: 100%; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 0; border-radius: 4px; background: none; cursor: pointer; font-size: .8125rem; text-align: left; }
 .facet button:hover { background: var(--green-soft); } .facet button.on { background: var(--green-bg); color: var(--on-green); }
 .facet button span:last-child { font-family: var(--mono); opacity: .7; }
-.kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+.kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(190px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
 .lane { background: var(--well); border-radius: var(--r-lg); padding: 8px; display: grid; gap: 8px; align-content: start; min-height: 160px; border: 1px dashed transparent; }
 .lane.over { border-color: var(--brass-bg); background: var(--brass-soft); }
 .lane h3 { display: flex; justify-content: space-between; padding: 4px 6px; font-size: .8125rem; }
@@ -283,4 +288,5 @@ details.fold > div { padding: 0 14px 14px; }
 .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brass-bg); animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-@media print { .side, .top, .toasts, .noprint { display: none !important; } .app { display: block; } .page { padding: 0; max-width: none; } body { background: #fff; } }
+button.chip { font: inherit; font-size: .75rem; }
+@media print { .side, .top, .toasts, .noprint, .tabs, .card-h .btn { display: none !important; } .scroll { overflow: visible; } table { font-size: .75rem; } .app { display: block; } .page { padding: 0; max-width: none; } body { background: #fff; } }

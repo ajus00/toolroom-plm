@@ -15,9 +15,9 @@
 
 import type { FileKind, FileMeta, BomLine, MaintEvent, TryoutIssue } from '../../types';
 import type { Profile } from '../../profile';
-import { findAmounts, findCustomer, findDates, findIds, findMaterials, findPressForce, findStations, findStrip, findTerms, findThickness, findThicknessInName } from '../entities';
+import { findAmounts, findChange, findCustomer, findDates, findDeliveryWeek, findDesigner, findIds, findLeadWeeks, findLifeStrokes, findMaterials, findPressForce, findQuoteNo, findSetup, findStationOps, findStations, findStrip, findTerms, findThickness, findThicknessInName } from '../entities';
 import { readCsv, readDocx, readOpenDocument, readPptx, readRtf, readXlsx, sheetsToText, textToRows, type SheetData } from './ooxml';
-import { findTable, toBom, toCost, toIssues, toMaint, type CostSummary, type TableHit } from './tables';
+import { findMeasure, findPlan, findTable, toBom, toCost, toIssues, toMaint, type CostSummary, type TableHit } from './tables';
 import { parseDxf } from './dxf';
 import { fold } from '../../text';
 import { readEml, readMsg } from './email';
@@ -47,6 +47,8 @@ export interface ExtractLimits { contentMaxBytes: number; geometryMaxBytes: numb
 
 /** phrases a customer uses to say the order went elsewhere */
 const LOST = /valt en annan leverantor|vald annan leverantor|annan leverantor den har gangen|chosen another supplier|selected another supplier|decided to go with another|awarded to another|anderen lieferanten|leider absagen|tackar nej till offert|we regret to inform/;
+
+const POST_CALC = /efterkalkyl|efter kalkyl|slutkalkyl|nachkalkulation|post ?calc|postcalculation|post calculation|actual cost|verkligt utfall|utfall kostnad/;
 
 const svgUrl = (svg: string) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('stroke="currentColor"', 'stroke="#1f4a3d"'));
 
@@ -81,8 +83,25 @@ export function entitiesOf(name: string, text: string, profile: Profile, meta: F
     const strip = findStrip(text);
     if (strip.stripW) meta.stripW = strip.stripW;
     if (strip.pitch) meta.pitch = strip.pitch;
+    if (strip.util) meta.util = strip.util;
     const cust = findCustomer(text);
     if (cust) meta.customer = cust;
+    const qn = findQuoteNo(text);
+    if (qn) meta.quoteNo = qn;
+    const lw = findLeadWeeks(text);
+    if (lw) meta.leadWeeks = lw;
+    const dw = findDeliveryWeek(text);
+    if (dw) meta.deliveryWeek = dw;
+    const life = findLifeStrokes(text);
+    if (life) meta.lifeStrokes = life;
+    const who = findDesigner(text);
+    if (who) meta.designer = who;
+    const setup = findSetup(text);
+    if (setup) meta.setup = setup;
+    const so = findStationOps(text, profile.ops);
+    if (so) meta.stationOps = so;
+    const ch = findChange(stem, text);
+    if (ch) meta.change = ch;
   }
   const ops = findTerms(both, profile.ops);
   if (ops.length) meta.ops = ops.slice(0, 16);
@@ -165,9 +184,20 @@ export async function extractFile(f: ExtractInput, read: () => Promise<Uint8Arra
         if (table.kind === 'bom') out.bom = toBom(table);
         else if (table.kind === 'maintenance') out.maint = toMaint(table);
         else if (table.kind === 'tryout') out.issues = toIssues(table);
-        else if (table.kind === 'quote') { out.cost = toCost(table); const c = out.cost; if (c.lines) out.meta.cost = { hoursDesign: c.hoursDesign, hoursMake: c.hoursMake, hoursTryout: c.hoursTryout, material: c.material, total: c.total }; }
+        else if (table.kind === 'quote') {
+          out.cost = toCost(table); const c = out.cost;
+          // a post-calculation says so in its name, its sheet name or its heading
+          const post = POST_CALC.test(fold(f.name + ' ' + out.sheets.map(s => s.name).join(' ') + ' ' + out.text.slice(0, 300)));
+          if (c.lines) out.meta.cost = { hoursDesign: c.hoursDesign, hoursMake: c.hoursMake, hoursTryout: c.hoursTryout, material: c.material, total: c.total || c.sum, rate: c.rate || undefined, post: post || undefined };
+        }
       } catch { /* the table stays searchable as text */ }
     }
+    try {
+      const plan = findPlan(out.sheets);
+      if (plan) out.meta.plan = plan;
+      const meas = findMeasure(out.sheets);
+      if (meas) out.meta.meas = meas;
+    } catch { /* not a plan and not a measurement sheet */ }
   }
   if (out.text.length > 200000) out.text = out.text.slice(0, 200000);
   entitiesOf(f.name, out.text, profile, out.meta, f.kind !== 'nc' && f.kind !== 'cad3d' && f.kind !== 'data');

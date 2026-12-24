@@ -190,6 +190,8 @@ export class Db {
 
   async log(action: Activity['action'], entity: Activity['entity'], ref: ID | undefined, text: string, bump = true) {
     const a: Activity = { id: newId('a'), at: Date.now(), action, entity, ref, text };
+    // a person's change carries the person's name; the scan's own entries do not
+    if (action !== 'scan' && this.meta.settings.user) a.by = this.meta.settings.user;
     this.activity.unshift(a);
     if (this.activity.length > 2000) {
       const old = this.activity.splice(2000);

@@ -7,8 +7,8 @@ import { db, go, index, openFile, rev, route, toast } from '../state';
 import { Bars, Card, Empty, Icon, PageHead, Tabs, Thumb, coverOf, matLabel, nf, opLabel, plural, problemLabel } from '../ui';
 import { LessonRow, editLesson } from './Tools';
 
-const FACETS = ['type', 'phase', 'customer', 'material', 'tooltype', 'op', 'problem', 'cat', 'year', 'kind'];
-const FACET_LABEL: Record<string, string> = { type: 'Record', phase: 'Lifecycle phase', customer: 'Customer', material: 'Material', tooltype: 'Tool type', op: 'Operation', problem: 'Problem', cat: 'Document type', year: 'Year', kind: 'File format' };
+const FACETS = ['type', 'phase', 'customer', 'designer', 'material', 'tooltype', 'op', 'problem', 'press', 'cat', 'year', 'kind'];
+const FACET_LABEL: Record<string, string> = { type: 'Record', phase: 'Lifecycle phase', customer: 'Customer', designer: 'Designer', press: 'Press', material: 'Material', tooltype: 'Tool type', op: 'Operation', problem: 'Problem', cat: 'Document type', year: 'Year', kind: 'File format' };
 const TYPE_ICON: Record<DocType, string> = { item: 'tool', part: 'part', file: 'file', lesson: 'bulb' };
 const TYPE_LABEL: Record<string, string> = { item: 'Tool', part: 'Part', file: 'File', lesson: 'Lesson' };
 
@@ -31,7 +31,7 @@ export function Search() {
   useEffect(() => { setText(q); setLimit(60); }, [q]);
   const run = (s: string, t = tab) => go('search?q=' + encodeURIComponent(s.trim()) + (t ? '&in=' + t : ''));
   const res = index.search(q, { types: tab ? [tab] : undefined, limit, facets: FACETS });
-  const active = res.clauses.filter(c => c.kind === 'facet' || c.kind === 'num');
+  const active = res.clauses.filter(c => (c.kind === 'facet' || c.kind === 'num') && !c.bad);
   const has = (f: string, v: string) => res.clauses.some(c => c.kind === 'facet' && !c.neg && c.field === f && c.text.toLowerCase() === v.toLowerCase());
   const toggle = (f: string, v: string) => {
     if (has(f, v)) run(q.replace(new RegExp(`(^|\\s)[A-Za-z]+:"?${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"?(?=\\s|$)`, 'i'), ' ').replace(/\s+/g, ' '));
@@ -49,11 +49,12 @@ export function Search() {
         {q && <button class="btn line big" type="button" onClick={save}><Icon name="star" />Save</button>}
       </form>
       {(saved.length > 0 || !q) && <div class="row tight">{saved.map(s => <span key={s.id} class="chip btnlike" onClick={() => run(s.q)}><Icon name="star" size={12} />{s.name}<button aria-label="Remove" onClick={async (e: Event) => { e.stopPropagation(); db.meta.searches = saved.filter(x => x.id !== s.id); await db.saveMeta(); }}><Icon name="x" size={12} /></button></span>)}
-        {!q && ['springback', 'type:tool mat:dp600', 'op:hem', 'problem:crack', 'cat:quote year:2024', 'is:superseded', 'bends:>=2 stations:<8', 'has:tryout perf:poor'].map(e => <button key={e} class="chip btnlike mono" onClick={() => run(e)}>{e}</button>)}</div>}
+        {!q && ['springback', 'type:tool mat:dp600', 'op:hem', 'problem:crack', 'cat:quote year:2024', 'is:superseded', 'bends:>=2 stations:<8', 'has:tryout perf:poor', 'is:late', 'has:openissue'].map(e => <button key={e} class="chip btnlike mono" onClick={() => run(e)}>{e}</button>)}</div>}
       {active.length > 0 && <div class="row tight"><span class="lbl">Filters</span>{active.map((c, i) => <span key={i} class="chip green">{c.neg ? 'not ' : ''}{FACET_LABEL[c.field!] || c.field}: {c.kind === 'num' ? c.text : index.label(c.field!, c.text)}<button aria-label="Remove filter" onClick={() => run(q.split(/\s+/).filter(w => !w.toLowerCase().endsWith(':' + c.text.toLowerCase()) && !w.toLowerCase().endsWith(':"' + c.text.toLowerCase() + '"')).join(' '))}><Icon name="x" size={12} /></button></span>)}</div>}
       {res.expanded.length > 0 && <p class="small muted">Also searched: {res.expanded.map(e => `${e.term} → ${e.also.slice(0, 5).join(', ')} (${e.how})`).join(' · ')}</p>}
       {res.relaxed && <p class="note">No record contains all the words, so records with most of them are shown.</p>}
-      {res.unknown.length > 0 && <p class="note bad">Not understood as a filter: {res.unknown.join(', ')}. See the query help below.</p>}
+      {res.unknown.length > 0 && <p class="note">No record contains: {res.unknown.join(', ')}. {res.total ? 'The results rest on the other words.' : 'Check the spelling, or try another word for it.'}</p>}
+      {res.ignored.length > 0 && <p class="note bad">Not understood as a filter, and left out: {res.ignored.join(', ')}. A number filter looks like <span class="mono">bends:&gt;=2</span> or <span class="mono">t:1..2</span>; see the query help on the left.</p>}
       <Tabs tabs={tabs} value={tab} onChange={t => run(q, t as DocType | '')} />
       <div class="cols" style="grid-template-columns:240px minmax(0,1fr)">
         <div class="facets">

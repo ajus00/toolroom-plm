@@ -138,7 +138,10 @@ const numOf = (row: Cell[], i: number | undefined): number | undefined => {
 };
 
 const CATALOGUE = /fibro|misumi|dayton|meusburger|strack|hasco|rabourdin|agathon|danly|kaller|stromsholmen|special springs|dadco|steinel|pedrotti|lamina|sankyo|dme|bossard|skf|festo|smc|igus|norelem|halder/;
-const WEAR = /punch|stamp(el)?\b|stampel|stempel|die insert|insert|insats|dyna|matris|matrize|cutting|klipp|schneid|pilot|sokare|stripper insert|form (punch|insert)|formstampel/;
+/** what wears: punches, die buttons and plates, cutting and forming steels, pilots */
+const WEAR = /punch|stamp(el)?|stempel|die (insert|button|plate)|insert|insats|\bdyn[a-z]*|matris|matrize|schneid|cutting|klippstal|klippande|bockstal|formstal|forming steel|form (punch|insert)|biegestahl|pilot|sokare|suchstift/;
+/** what only carries them */
+const NOT_WEAR = /holder|hallare|halter|retainer|backing|stodplatta|tryckplatta|mellanlagg|\bshoe\b|overdel|underdel|typskylt|name plate/;
 const STANDARD = /screw|skruv|schraube|dowel|pinne|stift|spring|fjader|feder|guide|styrpelare|pelare|saule|bushing|bussning|buchse|gas ?spring|lifter|lyftare|bolt|washer|bricka|scheibe|sensor|givare/;
 
 export function toBom(t: TableHit): BomLine[] {
@@ -155,7 +158,7 @@ export function toBom(t: TableHit): BomLine[] {
       id: newId('b'), pos: str(r, t.cols.pos) || undefined, name, qty: numOf(r, t.cols.qty),
       kind: standard ? 'standard' : supplier ? 'buy' : 'make',
       material: str(r, t.cols.material) || undefined, hardness: str(r, t.cols.hardness) || undefined, coating: str(r, t.cols.coating) || undefined,
-      supplier, article, wear: WEAR.test(fname) || undefined, cost: numOf(r, t.cols.cost), note: str(r, t.cols.note) || undefined,
+      supplier, article, wear: (WEAR.test(fname) && !NOT_WEAR.test(fname)) || undefined, cost: numOf(r, t.cols.cost), note: str(r, t.cols.note) || undefined,
     };
     out.push(line);
     if (out.length >= 400) break;
@@ -189,6 +192,16 @@ export function maintType(text: string): MaintEvent['type'] {
   return 'repair';
 }
 
+/** "Slipning 0,3 mm": how much was ground off. */
+export function groundOf(text: string): number | undefined {
+  const f = fold(text);
+  if (!/slip|grind|schliff|schleif|sharpen/.test(f)) return undefined;
+  const m = /(\d(?:[.,]\d{1,2})?)\s?mm/.exec(f);
+  if (!m) return undefined;
+  const v = parseFloat(m[1].replace(',', '.'));
+  return v > 0 && v <= 5 ? v : undefined;
+}
+
 export function toMaint(t: TableHit): MaintEvent[] {
   const out: MaintEvent[] = [];
   for (const r of t.rows) {
@@ -200,7 +213,7 @@ export function toMaint(t: TableHit): MaintEvent[] {
     out.push({
       id: newId('m'), date, strokes: numOf(r, t.cols.strokes), type: maintType(`${type} ${action} ${cause}`),
       component: str(r, t.cols.component) || str(r, t.cols.station) || undefined, cause: cause || undefined, action: action || str(r, t.cols.note) || undefined,
-      downtimeH: numOf(r, t.cols.downtime), cost: numOf(r, t.cols.cost),
+      downtimeH: numOf(r, t.cols.downtime), cost: numOf(r, t.cols.cost), groundMm: groundOf(`${type} ${action}`),
     });
     if (out.length >= 1000) break;
   }
@@ -225,10 +238,10 @@ export function toIssues(t: TableHit): { loop?: number; issue: TryoutIssue }[] {
   return out;
 }
 
-export interface CostSummary { hoursDesign: number; hoursMake: number; hoursTryout: number; hoursOther: number; material: number; total: number; lines: number }
+export interface CostSummary { hoursDesign: number; hoursMake: number; hoursTryout: number; hoursOther: number; material: number; total: number; lines: number; rate: number; sum: number }
 
 export function toCost(t: TableHit): CostSummary {
-  const s: CostSummary = { hoursDesign: 0, hoursMake: 0, hoursTryout: 0, hoursOther: 0, material: 0, total: 0, lines: 0 };
+  const s: CostSummary = { hoursDesign: 0, hoursMake: 0, hoursTryout: 0, hoursOther: 0, material: 0, total: 0, lines: 0, rate: 0, sum: 0 };
   for (const r of t.rows) {
     const label = fold(str(r, t.cols.activity) || str(r, t.cols.name));
     if (!label) continue;
@@ -236,6 +249,9 @@ export function toCost(t: TableHit): CostSummary {
     const c = numOf(r, t.cols.cost) || 0;
     if (/^(total|summa|sum|gesamt|totalt)/.test(label)) { if (c > s.total) s.total = c; continue; }
     s.lines++;
+    s.sum += c;
+    const rate = numOf(r, t.cols.rate) || 0;
+    if (rate > 0 && !s.rate) s.rate = rate;
     if (/konstr|design|cad|projekt|project|engineering|simul|berakn|ritn|draw|method|metod/.test(label)) s.hoursDesign += h;
     else if (/provn|tryout|try out|intrim|test|erprob|inkorn|trial|matn|measur/.test(label)) s.hoursTryout += h;
     else if (/material|normalier|standard|inkop|purchas|kauf|steel|stal|harden|hardn|coating|belagg|extern|outsourc|legotill|transport|frakt/.test(label)) { s.material += c; s.hoursOther += 0; }
@@ -243,4 +259,62 @@ export function toCost(t: TableHit): CostSummary {
     else s.hoursOther += h;
   }
   return s;
+}
+
+// ---------------------------------------------------------------- time plan and measurement sheet
+
+const PLAN_NAME = /^(aktivitet|activity|moment|fas|phase|task|tatigkeit|milstolpe|milestone|vorgang|arbeitspaket)$/;
+const PLAN_START = /^(start|startdatum|start date|beginn|borjan|planned start|planerad start|anfang)$/;
+const PLAN_END = /^(klar|klart|slut|slutdatum|finish|end|end date|ende|fardig|due|planned end|planerat klart|deadline|fertig|termin)$/;
+
+/** A time plan: rows of activity, start and finish ("Aktivitet / Start / Klar"). */
+export function findPlan(sheets: SheetData[]): { name: string; start?: string; end?: string }[] | null {
+  for (const s of sheets) {
+    const lim = Math.min(s.rows.length, 30);
+    for (let r = 0; r < lim; r++) {
+      const head = (s.rows[r] || []).map(norm);
+      const cn = head.findIndex(h => PLAN_NAME.test(h)), cs = head.findIndex(h => PLAN_START.test(h)), ce = head.findIndex(h => PLAN_END.test(h));
+      if (cn < 0 || ce < 0) continue;
+      const out: { name: string; start?: string; end?: string }[] = [];
+      for (const row of s.rows.slice(r + 1)) {
+        const name = str(row, cn);
+        const end = isoDate(row[ce] ?? null);
+        const start = cs >= 0 ? isoDate(row[cs] ?? null) : undefined;
+        if (!name || (!end && !start)) continue;
+        out.push({ name: name.slice(0, 60), start, end: end || start });
+        if (out.length >= 40) break;
+      }
+      if (out.length >= 2) return out;
+    }
+  }
+  return null;
+}
+
+/** A measurement sheet ("Mått / Nominellt / Tol / Uppmätt / OK"): how many dimensions, how many out. */
+export function findMeasure(sheets: SheetData[]): { n: number; out: number } | null {
+  for (const s of sheets) {
+    const lim = Math.min(s.rows.length, 20);
+    for (let r = 0; r < lim; r++) {
+      const head = (s.rows[r] || []).map(norm);
+      const cNom = head.findIndex(h => /^(nominellt|nominal|nom|nennmass|soll|sollwert|bor)$/.test(h));
+      const cAct = head.findIndex(h => /^(uppmatt|matt varde|measured|actual|ist|istwert|gemessen|utfall|matvarde)$/.test(h));
+      if (cNom < 0 || cAct < 0) continue;
+      const cOk = head.findIndex(h => /^(ok|i o|io|godkand|result|resultat|status|bedomning)$/.test(h));
+      const cPlus = head.findIndex(h => /^(tol|tol \+|tol plus|ovre tol|upper tol|\+|toleranz|tolerans)$/.test(h) || h === 'tol');
+      const cMinus = head.findIndex((h, i) => i !== cPlus && /^(tol|tol -|tol minus|undre tol|lower tol|-)$/.test(h));
+      let n = 0, out = 0;
+      for (const row of s.rows.slice(r + 1)) {
+        const nom = numOf(row, cNom), act = numOf(row, cAct);
+        if (nom === undefined || act === undefined) continue;
+        n++;
+        const verdict = cOk >= 0 ? fold(str(row, cOk)) : '';
+        if (verdict) { if (/^(nej|no|nein|n|nok|not ok|ej ok|x|fail|underkand)$/.test(verdict)) out++; continue; }
+        const up = cPlus >= 0 ? Math.abs(numOf(row, cPlus) ?? 0) : undefined;
+        const lo = cMinus >= 0 ? Math.abs(numOf(row, cMinus) ?? 0) : up;
+        if (up !== undefined && (act > nom + up + 1e-9 || act < nom - (lo ?? up) - 1e-9)) out++;
+      }
+      if (n >= 1) return { n, out };
+    }
+  }
+  return null;
 }

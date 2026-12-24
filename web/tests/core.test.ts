@@ -21,7 +21,7 @@ beforeAll(async () => {
 
 describe('scan of an unsorted tool shop folder', () => {
   it('reads every file and is sure about all of them', () => {
-    expect(rep.files).toBe(303);
+    expect(rep.files).toBe(308);
     expect(rep.skipped).toBe(2);            // ~$ lock file and Thumbs.db
     expect(rep.errors).toBe(0);
     expect(rep.review).toBe(0);
@@ -169,7 +169,7 @@ describe('living with the archive', () => {
   it('a second scan reads nothing again and changes nothing', async () => {
     const before = { items: db.items.size, lessons: db.lessons.size, parts: db.parts.size };
     const r = await scanSource(db, new ZipSource(demoZip(), 'Demo Verktyg AB', 'demo'), nodeEnv, { thumbs: false });
-    expect(r.unchanged).toBe(303);
+    expect(r.unchanged).toBe(308);
     expect(r.read).toBe(0);
     expect(r.newItems).toBe(0);
     expect({ items: db.items.size, lessons: db.lessons.size, parts: db.parts.size }).toEqual(before);

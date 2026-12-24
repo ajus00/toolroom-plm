@@ -48,7 +48,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll('.modal h2')].some(h => (h.textContent || '').startsWith('Scan finished')), { timeout: 180000 });
   const scanMs = Date.now() - t0;
   const kpis = await page.$$eval('.modal .kpi b', els => els.map(e => (e.textContent || '').replace(/\s/g, '')));
-  ok('scan sorted 303 files', kpis[0] === '303', kpis.join(','));
+  ok('scan sorted 308 files', kpis[0] === '308', kpis.join(','));
   ok('scan built 13 tools', kpis[1] === '13', kpis.join(','));
   ok('scan found lessons', parseInt(kpis[2], 10) >= 20, kpis[2]);
   await shot('02-scan-report');
@@ -63,6 +63,8 @@ try {
   await page.waitForSelector('.tabs');
   await sleep(600);
   ok('tool page shows DP600', (await text('.page')).includes('DP600'));
+  ok('tool page shows plan against actual', (await text('.page')).includes('Plan and progress') && (await text('.page')).includes('Economy'));
+  ok('stations come from the strip layout', /8\s*st|Stations\s*8/.test(await text('.page')) || (await text('.tabs')).includes('Stations8'), (await text('.tabs')).slice(0, 120));
   await shot('04-tool-overview');
   const toolHash = await page.evaluate(() => location.hash.split('/').slice(0, 3).join('/'));
   for (const [tab, must] of [['files', 'Quoted'], ['stations', 'Station'], ['bom', 'Bill of materials'], ['tryout', 'Loop 1'], ['changes', 'change'], ['maintenance', 'Stroke counter'], ['quotes', 'Quotations'], ['similar', 'compared on'], ['lessons', 'Lessons from this tool'], ['checklists', 'Source:']]) {
@@ -72,6 +74,10 @@ try {
   }
   await nav(toolHash.replace('#/tool/', '#/passport/'));
   ok('passport', (await text('.page')).includes('Tool passport'));
+  ok('passport for the customer hides money and scores', !/Performance|Margin|Quoted price|Design hours/.test(await text('.page')), (await text('.page')).match(/Performance|Margin|Quoted price|Design hours/)?.[0]);
+  await shot('05-passport-customer', { fullPage: true });
+  await nav(toolHash.replace('#/tool/', '#/passport/') + '?for=internal');
+  ok('internal summary shows performance', (await text('.page')).includes('Performance'));
 
   // file drawer with previews: a PDF, a STEP model, a DXF
   await nav('#/files');
@@ -104,6 +110,18 @@ try {
     ok(`page ${hash}`, (await text('.page')).includes(must), must);
     if (name) await shot(name);
   }
+  for (const [hash, must, name] of [['#/board?view=delivery', 'V-2407', '09b-delivery-list'], ['#/board?view=issues', 'Open tryout issues', '09c-open-issues']]) {
+    await nav(hash);
+    await sleep(400);
+    ok(`page ${hash}`, (await text('.page')).includes(must), must);
+    await shot(name);
+  }
+  await nav('#/');
+  ok('start page lists late and due tools', (await text('.page')).includes('Late and due in 14 days') && (await text('.page')).includes('V-2407'));
+  await nav('#/search?q=' + encodeURIComponent('is:late'));
+  ok('search is:late', (await count('.list .li')) >= 1, await count('.list .li'));
+  await nav('#/search?q=' + encodeURIComponent('bends:two'));
+  ok('a filter that is not understood is named', (await text('.page')).includes('Not understood as a filter'));
   ok('presses imported from the press list', (await page.evaluate(() => location.hash = '#/settings', 0), await sleep(300), await count('.page table tbody tr')) >= 4);
 
   // new inquiry: three facts give similar tools

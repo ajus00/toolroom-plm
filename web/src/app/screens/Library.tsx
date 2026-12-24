@@ -156,6 +156,7 @@ function SheetView({ sheets }: { sheets: SheetData[] }) {
 type View = { k: 'wait' } | { k: 'none'; why: string } | { k: 'pdf'; data: Uint8Array } | { k: 'img'; url: string } | { k: 'svg'; svg: string } | { k: 'step'; r: StepResult } | { k: 'sheet'; sheets: SheetData[] } | { k: 'text'; text: string };
 
 function Preview({ f }: { f: FileRec }) {
+  rev.value;
   const [v, setV] = useState<View>({ k: 'wait' });
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -304,7 +305,7 @@ export function Files() {
       {picked.length > 0 && <Card title={`${plural(picked.length, 'file')} selected`} actions={<button class="btn ghost sm" onClick={() => setSel(new Set())}>Clear</button>}><Reclass key={picked.map(p => p.id).join()} files={picked} onDone={() => setSel(new Set())} /></Card>}
       <Card flush>
         {rows.length ? <div class="scroll"><table>
-          <thead><tr><th /><th />{th('name', 'Name')}{th('cat', 'Type')}{th('item', 'Tool')}{th('dir', 'Folder')}{th('conf', 'Sure', true)}{th('size', 'Size', true)}{th('mtime', 'Changed', true)}</tr></thead>
+          <thead><tr><th /><th />{th('name', 'Name')}{th('cat', 'Type')}{th('item', 'Tool')}{th('dir', 'Folder')}{th('conf', 'Confidence', true)}{th('size', 'Size', true)}{th('mtime', 'Changed', true)}</tr></thead>
           <tbody>{shown.map(f => (
             <tr key={f.id} class="click" onClick={() => { openFile.value = f.id; }}>
               <td onClick={(e: Event) => e.stopPropagation()}><input type="checkbox" checked={sel.has(f.id)} onChange={() => { const s = new Set(sel); if (s.has(f.id)) s.delete(f.id); else s.add(f.id); setSel(s); }} aria-label="Select" /></td>

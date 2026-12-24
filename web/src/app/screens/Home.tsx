@@ -1,9 +1,10 @@
 // Start page: the first-run welcome, the dashboard, and the dialogs for adding and scanning a folder.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { figures, insights, maintenanceDue, performance } from '../../core/scoring';
-import { canPickFolder, db, desktop, fail, filesFromDrop, go, loadDemo, pickFolder, rev, scan, scanFiles, scanNative, storeKind } from '../state';
-import { Bars, Card, Empty, Icon, Kpi, Modal, PageHead, PhaseChip, Thumb, ago, bytes, catLabel, closeModal, coverOf, gotoSearch, itemTitle, modal, money, nf, phaseLabel, plural, problemLabel } from '../ui';
+import { deliveryState, figures, insights, maintenanceDue, openIssues, performance } from '../../core/scoring';
+import { canPickFolder, db, desktop, fail, filesFromDrop, go, loadDemo, pickFolder, planDay, rev, scan, scanFiles, scanNative, storeKind } from '../state';
+import { Bars, Card, Empty, Icon, Kpi, Modal, PageHead, PhaseChip, Thumb, ago, bytes, catLabel, closeModal, coverOf, day, gotoSearch, itemTitle, modal, money, nf, phaseLabel, plural, problemLabel } from '../ui';
+import { DeliveryChip } from './Tools';
 
 // ---------------------------------------------------------------- add a folder
 
@@ -169,6 +170,21 @@ export function Home() {
   const due = items.map(it => ({ it, d: maintenanceDue(it) })).filter(x => x.d && x.d.over > -x.d.interval * 0.15).sort((a, b) => b.d!.over - a.d!.over).slice(0, 5);
   const weak = items.map(it => ({ it, s: performance(it) })).filter(x => x.s && x.s.value < 45).slice(0, 5);
   const levelIcon = { info: 'info', warn: 'warn', bad: 'warn' } as const;
+  const t0 = planDay();
+  // what a manager asks first: which tools are late, and which are due in the next two weeks
+  const RUNNING = ['design', 'build', 'tryout', 'approved'];
+  const plan = items.filter(it => RUNNING.includes(it.phase)).map(it => ({ it, d: deliveryState(it, t0.day) }))
+    .filter(x => x.d.state === 'late' || x.d.state === 'risk' || x.d.state === 'soon').sort((a, b) => (a.d.daysLeft ?? 9999) - (b.d.daysLeft ?? 9999));
+  const late = plan.filter(x => x.d.state === 'late').length;
+  const noDate = items.filter(it => ['design', 'build', 'tryout'].includes(it.phase) && deliveryState(it, t0.day).state === 'none').length;
+  const issues = items.reduce((n, it) => n + (RUNNING.includes(it.phase) || it.phase === 'production' ? openIssues(it).length : 0), 0);
+  const WORK = /^(late|behind|ecr|action|partrev|mismatch|follow|expired|pm|life):/;
+  const work = ins.filter(i => WORK.test(i.id)), tidy = ins.filter(i => !WORK.test(i.id));
+  const insRow = (i: typeof ins[number]) => (
+    <div key={i.id} class="li click" onClick={() => (i.id === 'review' ? go('review') : i.query ? gotoSearch(i.query) : i.item ? go('tool/' + i.item + (i.id.startsWith('ecr:') ? '/changes' : i.id.startsWith('action:') ? '/tryout' : i.id.startsWith('pm:') || i.id.startsWith('life:') ? '/maintenance' : i.id.startsWith('follow:') || i.id.startsWith('expired:') || i.id.startsWith('openq:') ? '/quotes' : '')) : undefined)}>
+      <span style={`color:var(--${i.level === 'info' ? 'info' : i.level})`}><Icon name={levelIcon[i.level]} /></span>
+      <div class="grow"><div class="t">{i.title}</div><div class="s">{i.detail}</div></div>
+    </div>);
   return (
     <div class="page">
       <PageHead title={db.meta.name} sub={`${plural(fg.tools, p.item.one.toLowerCase())}, ${plural(fg.files, 'file')} (${bytes(fg.bytes)}) from ${plural(db.sources.size, 'folder')}. ${storeKind.value === 'desktop' ? 'Stored on this computer.' : storeKind.value === 'memory' ? 'Not saved: this browser blocks local storage.' : 'Stored in this browser only.'}`}>
@@ -180,10 +196,17 @@ export function Home() {
         <Kpi label={p.item.many} value={nf(fg.tools)} note={`${nf(fg.parts)} ${p.part.many.toLowerCase()}`} onClick={() => go('tools')} />
         <Kpi label="Quotation hit rate" value={fg.quotes.hitRate === null ? '–' : nf(fg.quotes.hitRate * 100)} unit={fg.quotes.hitRate === null ? '' : '%'} note={`${fg.quotes.won} won, ${fg.quotes.lost} lost, ${fg.quotes.open} open`} onClick={() => go('quotes')} />
         <Kpi label="Tryout loops per tool" value={fg.loops.avg === null ? '–' : nf(fg.loops.avg, 1)} note={fg.loops.n ? `over ${plural(fg.loops.n, 'approved tool')}` : 'no approved tool yet'} onClick={() => go('knowledge')} />
-        <Kpi label="Lessons on record" value={nf(fg.lessons)} note="problems met and how they were solved" onClick={() => go('knowledge')} />
+        <Kpi label="Delivered on time" value={fg.delivered ? nf((fg.delivered - fg.deliveredLate) / fg.delivered * 100) : '–'} unit={fg.delivered ? '%' : ''} note={fg.delivered ? `${fg.delivered - fg.deliveredLate} of ${plural(fg.delivered, 'tool')} with a promised date` : 'needs a promised and a real delivery date'} onClick={() => go('board?view=delivery')} />
       </div>
+      {t0.demo && !db.empty && <p class="note info">The demo company ends in December 2024. "Late" and "days left" are counted from {day(t0.day)}, the day after its newest file, not from today.</p>}
       <div class="cols">
         <div class="stack">
+          {!db.empty && <Card title="Late and due in 14 days" tag={plan.length ? `${late} late · ${plan.length - late} to watch` : 'against the promised delivery date'} actions={<a class="btn ghost sm" href="#/board?view=delivery">Delivery list<Icon name="right" size={14} /></a>} flush>
+            {plan.length ? <div class="scroll"><table><thead><tr><th>Tool</th><th>Customer</th><th>Phase</th><th>Promised</th><th>Status</th><th>Next step</th><th class="num">Open issues</th></tr></thead>
+              <tbody>{plan.slice(0, 8).map(({ it, d }) => <tr key={it.id} class="click" onClick={() => go('tool/' + it.id)}><td><b class="mono">{it.number}</b> {it.name}</td><td>{it.customer}</td><td><PhaseChip phase={it.phase} /></td><td class="mono nowrap">{day(d.due)}</td><td><DeliveryChip d={d} /></td><td class="small">{d.behind ? <span style="color:var(--bad)">{d.behind.name}, planned {day(d.behind.due)}</span> : d.next ? `${d.next.name}${d.next.due ? ', ' + day(d.next.due) : ''}` : ''}</td><td class="num">{openIssues(it).length || ''}</td></tr>)}</tbody></table></div>
+              : <div class="card-b muted">Nothing is late and nothing is due in the next 14 days.</div>}
+            {(noDate > 0 || issues > 0) && <p class="card-b faint small" style="border-top:1px solid var(--line-2)">{noDate > 0 ? `${plural(noDate, 'running tool')} without a promised delivery date: an order confirmation or time plan gives it, or type it on the tool. ` : ''}{issues > 0 ? <a href="#/board?view=issues">{plural(issues, 'open tryout issue')} across the running tools</a> : null}</p>}
+          </Card>}
           <Card title="Recently active" actions={<a class="btn ghost sm" href="#/tools">All {p.item.many.toLowerCase()}<Icon name="right" size={14} /></a>} flush>
             {recent.length ? <div class="grid gauto sm" style="padding:14px">
               {recent.map(it => (
@@ -204,29 +227,31 @@ export function Home() {
             </Card>
           </div>
           {(due.length > 0 || weak.length > 0) && <div class="grid g2">
-            {due.length > 0 && <Card title="Maintenance coming up" flush><div class="list">{due.map(({ it, d }) => <a key={it.id} class="li click" href={`#/tool/${it.id}/maintenance`} style="color:inherit;text-decoration:none"><Icon name="wrench" /><div class="grow"><div class="t">{itemTitle(it)}</div><div class="s">{nf(d!.since)} strokes since the last regrind, planned every {nf(d!.interval)}</div></div><span class={'chip ' + (d!.over > 0 ? 'bad' : 'warn')}>{d!.over > 0 ? 'overdue' : 'soon'}</span></a>)}</div></Card>}
+            {due.length > 0 && <Card title="Maintenance coming up" flush><div class="list">{due.map(({ it, d }) => <a key={it.id} class="li click" href={`#/tool/${it.id}/maintenance`} style="color:inherit;text-decoration:none"><Icon name="wrench" /><div class="grow"><div class="t">{itemTitle(it)}</div><div class="s">{nf(d!.since)} strokes since the last regrind, {d!.planned ? 'planned every' : 'average so far'} {nf(d!.interval)}</div></div><span class={'chip ' + (d!.over > 0 ? 'bad' : 'warn')}>{d!.over > 0 ? 'overdue' : 'soon'}</span></a>)}</div></Card>}
             {weak.length > 0 && <Card title="Tools that performed poorly" tag="do not copy without reading why" flush><div class="list">{weak.map(({ it, s }) => <a key={it.id} class="li click" href={`#/tool/${it.id}`} style="color:inherit;text-decoration:none"><Icon name="warn" /><div class="grow"><div class="t">{itemTitle(it)}</div><div class="s">{s!.lines.slice(0, 2).map(l => l.label).join(', ')}</div></div><span class="chip bad mono">{Math.round(s!.value)}</span></a>)}</div></Card>}
           </div>}
         </div>
         <div class="stack">
+          <Card title="Needs a decision" tag={work.length ? plural(work.length, 'point') : 'from the plan and the records'} flush>
+            {work.length ? <div class="list">{work.slice(0, 12).map(insRow)}{work.length > 12 && <div class="li muted small">and {work.length - 12} more</div>}</div> : <Empty icon="check" title="Nothing waiting" />}
+          </Card>
           <Card title="Housekeeping" tag="found by the scan" flush>
-            {ins.length ? <div class="list">{ins.map(i => (
-              <div key={i.id} class="li click" onClick={() => (i.id === 'review' ? go('review') : i.query ? gotoSearch(i.query) : i.item ? go('tool/' + i.item) : undefined)}>
-                <span style={`color:var(--${i.level === 'info' ? 'info' : i.level})`}><Icon name={levelIcon[i.level]} /></span>
-                <div class="grow"><div class="t">{i.title}</div><div class="s">{i.detail}</div></div>
-              </div>
-            ))}</div> : <Empty icon="check" title="All tidy" />}
+            {tidy.length ? <div class="list">{tidy.slice(0, 10).map(insRow)}{tidy.length > 10 && <div class="li muted small">and {tidy.length - 10} more</div>}</div> : <Empty icon="check" title="All tidy" />}
           </Card>
           <Card title="Quotations" tag={db.meta.settings.currency}>
             <div class="stack tight">
               <div class="row between"><span class="muted">Won</span><b class="mono">{money(fg.quotes.valueWon)}</b></div>
               <div class="row between"><span class="muted">Lost</span><b class="mono">{money(fg.quotes.valueLost)}</b></div>
+              {fg.quotes.valueOpen > 0 && <div class="row between"><span class="muted">Open</span><b class="mono">{money(fg.quotes.valueOpen)}</b></div>}
+              {fg.quotes.hitValue !== null && <div class="row between"><span class="muted">Hit rate by value</span><b class="mono">{nf(fg.quotes.hitValue * 100)} %</b></div>}
               {fg.leadDays !== null && <div class="row between"><span class="muted">Order to approval</span><b class="mono">{nf(fg.leadDays)} days</b></div>}
-              {fg.accuracy !== null && <div class="row between"><span class="muted">Cost against quotation</span><b class="mono">{fg.accuracy > 0 ? '+' : ''}{nf(fg.accuracy, 1)} %</b></div>}
+              {fg.calcMargin !== null && <div class="row between"><span class="muted">Calculated margin</span><b class="mono">{nf(fg.calcMargin, 1)} %</b></div>}
+              {fg.accuracy !== null && <div class="row between"><span class="muted" title="Average over the tools with a post-calculation. Above zero: the tool cost more than its price.">Actual cost against price</span><b class="mono" style={fg.accuracy > 0 ? 'color:var(--bad)' : ''}>{fg.accuracy > 0 ? '+' : ''}{nf(fg.accuracy, 1)} %</b></div>}
+              {fg.hoursOver !== null && <div class="row between"><span class="muted">Hours against calculation</span><b class="mono" style={fg.hoursOver > 10 ? 'color:var(--bad)' : ''}>{fg.hoursOver > 0 ? '+' : ''}{nf(fg.hoursOver, 1)} % <span class="faint small">({plural(fg.hoursN, 'tool')})</span></b></div>}
             </div>
           </Card>
           <Card title="Latest activity" flush>
-            <div class="list">{db.activity.slice(0, 7).map(a => <div key={a.id} class="li"><div class="grow"><div class="ell">{a.text}</div><div class="s">{a.action} · {a.entity} · {ago(a.at)}</div></div></div>)}{!db.activity.length && <div class="li muted">Nothing yet.</div>}</div>
+            <div class="list">{db.activity.slice(0, 7).map(a => <div key={a.id} class="li"><div class="grow"><div class="ell" title={a.text}>{a.text}</div><div class="s">{a.by ? a.by + ' · ' : ''}{a.action} · {a.entity} · {ago(a.at)}</div></div></div>)}{!db.activity.length && <div class="li muted">Nothing yet.</div>}</div>
           </Card>
         </div>
       </div>

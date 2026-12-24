@@ -22,7 +22,7 @@
 import type { Db } from './db';
 import type { ID, Item } from './types';
 import type { Profile } from './profile';
-import { performance } from './scoring';
+import { performance, economy } from './scoring';
 
 export type SimValue = number | string | string[] | undefined;
 export type SimProfile = Record<string, SimValue>;
@@ -130,22 +130,29 @@ function weightedMedian(pairs: [number, number][]): number {
   return s[s.length - 1][0];
 }
 
+export interface EstimateOptions { k?: number; /** quotations that were lost count too (their price was not accepted by a customer) */ includeLost?: boolean; /** leave out neighbours compared on less than this share of the weight */ minCoverage?: number }
+
 /** What the nearest earlier tools cost and how they went: the base for a quotation, not the quotation. */
-export function estimate(neigh: SimResult[], currency: string, k = 5): Estimate[] {
+export function estimate(neigh: SimResult[], currency: string, opts: EstimateOptions | number = {}): Estimate[] {
+  const o: EstimateOptions = typeof opts === 'number' ? { k: opts } : opts;
+  const k = o.k ?? 5;
+  const priced = (it: Item) => o.includeLost !== false || it.phase !== 'lost';
   const defs: { key: string; label: string; unit: string; get: (it: Item) => number | undefined }[] = [
-    { key: 'price', label: 'Price', unit: currency, get: it => [...it.quotes].reverse().find(q => q.price)?.price },
-    { key: 'hoursDesign', label: 'Design hours', unit: 'h', get: it => num(it.attrs.hoursDesign) },
-    { key: 'hoursMake', label: 'Manufacturing hours', unit: 'h', get: it => num(it.attrs.hoursMake) },
-    { key: 'hoursTryout', label: 'Tryout hours', unit: 'h', get: it => num(it.attrs.hoursTryout) },
+    { key: 'price', label: 'Price', unit: currency, get: it => (priced(it) ? [...it.quotes].reverse().find(q => q.price && (o.includeLost !== false || q.outcome !== 'lost'))?.price : undefined) },
+    { key: 'hoursDesign', label: 'Design hours', unit: 'h', get: it => (priced(it) ? num(it.attrs.hoursDesign) : undefined) },
+    { key: 'hoursMake', label: 'Manufacturing hours', unit: 'h', get: it => (priced(it) ? num(it.attrs.hoursMake) : undefined) },
+    { key: 'hoursTryout', label: 'Tryout hours', unit: 'h', get: it => (priced(it) ? num(it.attrs.hoursTryout) : undefined) },
+    { key: 'overrun', label: 'Hours used against calculated', unit: '%', get: it => { const e = economy(it); return e.calc.hours && e.actual.hours ? Math.round((e.actual.hours - e.calc.hours) / e.calc.hours * 100) : undefined; } },
     { key: 'loops', label: 'Tryout loops', unit: '', get: it => (it.tryouts.length ? it.tryouts.length : undefined) },
     { key: 'stations', label: 'Stations', unit: '', get: it => num(it.attrs.stations) },
     { key: 'pressKN', label: 'Press force', unit: 'kN', get: it => num(it.attrs.pressKN) },
     { key: 'perf', label: 'Performance of these tools', unit: '/100', get: it => performance(it)?.value },
   ];
   const out: Estimate[] = [];
+  const pool = o.minCoverage ? neigh.filter(n => n.coverage >= o.minCoverage!) : neigh;
   for (const d of defs) {
     const cases: Estimate['cases'] = [];
-    for (const n of neigh) { const v = d.get(n.item); if (v !== undefined && Number.isFinite(v)) cases.push({ item: n.item, value: v, sim: n.score }); if (cases.length >= k) break; }
+    for (const n of pool) { const v = d.get(n.item); if (v !== undefined && Number.isFinite(v)) cases.push({ item: n.item, value: v, sim: n.score }); if (cases.length >= k) break; }
     if (!cases.length) continue;
     const vals = cases.map(c => c.value);
     out.push({ key: d.key, label: d.label, unit: d.unit, value: weightedMedian(cases.map(c => [c.value, Math.max(0.05, c.sim)] as [number, number])), low: Math.min(...vals), high: Math.max(...vals), n: cases.length, cases });

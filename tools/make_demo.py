@@ -235,29 +235,29 @@ def step(sample, label):
 
 P = [
     dict(no='V-2301', name='Fästvinkel', en='Mounting bracket', cust='Alfa Outdoor AB', pno='AO-10234', sample='l-bracket.step', mat='S355MC', t=2.0, typ='Följdverktyg',
-         st=6, sw=118, pitch=45, kn=420, price=412000, hd=120, hm=410, ht=46, mtrl=96000, start=d(2023, 1, 16), style='sv', phase='production',
+         st=6, sw=118, pitch=45, kn=420, price=412000, hd=120, hm=410, ht=46, start=d(2023, 1, 16), style='sv', phase='production',
          loops=2, ops='Pilothål, hålning, urklipp, bockning 90°, kalibrering, avklipp', designer='L. Demosson'),
     dict(no='V-2305', name='U-profil', en='U channel', cust='Beta Automotive AB', pno='BA-5512', sample='u_channel.step', mat='DP600', t=1.5, typ='Följdverktyg',
-         st=8, sw=166, pitch=104, kn=980, price=585000, hd=170, hm=560, ht=60, mtrl=142000, start=d(2023, 3, 6), style='sv', phase='production',
-         loops=4, ops='Pilothål, hålning, urklipp, förbockning, bockning, kalibrering, avklipp', designer='M. Exempel'),
+         st=8, sw=166, pitch=104, kn=980, price=585000, hd=170, hm=560, ht=60, start=d(2023, 3, 6), style='sv', phase='production',
+         loops=4, ops='Pilothål, hålning, urklipp, förbockning, bockning, kalibrering, tomsteg, avklipp', designer='M. Exempel'),
     dict(no='V-2312', name='Z-konsol', en='Z bracket', cust='Gamma Lighting AB', pno='GL-7781', sample='z-bracket.step', mat='DC01', t=1.5, typ='Följdverktyg',
-         st=5, sw=72, pitch=34, kn=190, price=298000, hd=85, hm=300, ht=28, mtrl=61000, start=d(2023, 9, 4), style='sv', phase='production',
+         st=5, sw=72, pitch=34, kn=190, price=298000, hd=85, hm=300, ht=28, start=d(2023, 9, 4), style='sv', phase='production',
          loops=1, ops='Pilothål, hålning, bockning, bockning, avklipp', designer='L. Demosson'),
     dict(no='V-2402', name='Djupdragen kopp', en='Drawn cup', cust='Delta Appliance AB', pno='DA-3090', sample='drawn-cup.step', mat='DC04', t=1.0, typ='Dragverktyg',
-         st=4, sw=134, pitch=125, kn=420, price=455000, hd=140, hm=430, ht=70, mtrl=88000, start=d(2024, 1, 22), style='sv', phase='approved',
-         loops=3, ops='Konturklipp, djupdragning, omdragning, kantklipp, hålning', designer='M. Exempel'),
+         st=4, sw=134, pitch=125, kn=420, price=455000, hd=140, hm=430, ht=70, start=d(2024, 1, 22), style='sv', phase='approved',
+         loops=3, ops='Konturklipp, djupdragning, omdragning, kantklipp och hålning', designer='M. Exempel'),
     dict(no='V-2407', name='Tråg', en='Tray', cust='Epsilon Furniture AB', pno='EF-2207', sample='tray.step', mat='DC01', t=1.2, typ='Enstegsverktyg',
-         st=3, sw=226, pitch=156, kn=520, price=268000, hd=70, hm=250, ht=30, mtrl=54000, start=d(2024, 4, 8), style='flat', phase='tryout',
+         st=3, sw=226, pitch=156, kn=520, price=268000, hd=70, hm=250, ht=30, start=d(2024, 8, 5), style='flat', phase='tryout',
          loops=1, ops='Konturklipp, hålning, bockning', designer='L. Demosson'),
     dict(no='24-112', name='Mounting plate', en='Mounting plate', cust='Gamma Lighting AB', pno='GL-8102', sample='flat_plate.step', mat='1.4301', t=2.0, typ='Compound die',
-         st=1, sw=140, pitch=84, kn=760, price=186000, hd=40, hm=170, ht=14, mtrl=39000, start=d(2024, 5, 13), style='en', phase='approved',
+         st=1, sw=140, pitch=84, kn=760, price=186000, hd=40, hm=170, ht=14, start=d(2024, 5, 13), style='en', phase='approved',
          loops=1, ops='Blanking and piercing in one stroke', designer='M. Exempel'),
     dict(no='V-2411', name='Falsad konsol', en='Hemmed bracket', cust='Alfa Outdoor AB', pno='AO-11871', sample='hemmed_bracket.step', mat='HC340LA', t=1.0, typ='Följdverktyg',
-         st=9, sw=128, pitch=44, kn=380, price=538000, hd=160, hm=520, ht=55, mtrl=121000, start=d(2024, 8, 19), style='sv', phase='design',
-         loops=0, ops='Pilothål, hålning, urklipp, förbockning, falsning, bockning, kalibrering, avklipp', designer='L. Demosson'),
+         st=9, sw=128, pitch=44, kn=380, price=538000, hd=160, hm=520, ht=55, start=d(2024, 10, 7), style='sv', phase='design',
+         loops=0, ops='Pilothål, hålning, urklipp, förbockning, tomsteg, falsning, bockning, kalibrering, avklipp', designer='L. Demosson'),
     dict(no='V-2415', name='Fäste med prägling', en='Bracket with embossing', cust='Beta Automotive AB', pno='BA-6120', sample='mixed_features.step', mat='DP780', t=1.2, typ='Följdverktyg',
-         st=10, sw=120, pitch=108, kn=1450, price=742000, hd=210, hm=690, ht=80, mtrl=188000, start=d(2024, 9, 30), style='sv', phase='build',
-         loops=0, ops='Pilothål, hålning, prägling, urklipp, bockning, bockning, kalibrering, avklipp', designer='M. Exempel'),
+         st=10, sw=120, pitch=108, kn=1450, price=742000, hd=210, hm=690, ht=80, start=d(2024, 9, 30), style='sv', phase='build',
+         loops=0, ops='Pilothål, hålning, prägling, urklipp, tomsteg, bockning, bockning, kalibrering, tomsteg, avklipp', designer='M. Exempel'),
 ]
 
 TREE = {'sv': dict(rfq='01 Förfrågan', quote='02 Offert', order='03 Order', design='04 Konstruktion', strip='04 Konstruktion/Bandlayout', cad='04 Konstruktion/CAD',
@@ -288,8 +288,12 @@ MAINT = {
     'V-2305': [(90, 30000, 'Reparation', 'Bockstål steg 5', 'Påkletning', 'Polering och ny beläggning', 6.0, 14500), (150, 52000, 'Haveri', 'Hålstämpel Ø5', 'Stämpelbrott', 'Byte stämpel och dynbussning', 9.0, 11800),
                (210, 80000, 'Slipning', 'Klippstämplar', 'Grad', 'Slipning 0,3 mm', 4.0, 6100), (300, 104000, 'Haveri', 'Lyftare', 'Fjäderbrott, felmatning', 'Nya fjädrar och givare', 12.0, 18900),
                (380, 131000, 'Reparation', 'Kalibrering steg 6', 'Återfjädring utanför tolerans', 'Justering av kil', 5.0, 7300)],
-    'V-2312': [(200, 150000, 'Förebyggande', 'Klippande delar', '', 'Slipning 0,2 mm', 2.0, 3100), (420, 310000, 'Förebyggande', 'Klippande delar', '', 'Slipning 0,2 mm', 2.0, 3100)],
+    'V-2312': [(200, 150000, 'Förebyggande', 'Klippande delar', '', 'Slipning 0,2 mm', 2.0, 3100), (330, 310000, 'Förebyggande', 'Klippande delar', '', 'Slipning 0,2 mm', 2.0, 3100)],
 }
+
+
+ACTUAL = {'V-2301': (115, 420, 58, 42000), 'V-2305': (214, 702, 148, 61000), 'V-2312': (80, 290, 24, 29000), 'V-2402': (150, 445, 112, 47000), '24-112': (38, 160, 12, 18000)}
+RATE = 590   # internal cost per hour, SEK
 
 
 def project(p):
@@ -320,11 +324,14 @@ def project(p):
              'Hello,\n\nPlease quote a press tool for part %s (%s).\nMaterial %s, thickness %.1f mm. Annual volume 120 000 pcs, lifetime 5 years.\n\nBest regards\nPurchasing, %s') % (p['pno'], p['name'] if sv else p['en'], p['mat'], p['t'], p['cust'])), t0)
     # quotation
     tq = days(t0, 9)
-    rate = 950
-    cost_rows = [['Aktivitet', 'Timmar', 'Timpris', 'Kostnad'] if sv else ['Activity', 'Hours', 'Rate', 'Cost'],
-                 ['Konstruktion' if sv else 'Design', p['hd'], rate, p['hd'] * rate], ['Tillverkning' if sv else 'Manufacturing', p['hm'], rate, p['hm'] * rate],
-                 ['Provning' if sv else 'Tryout', p['ht'], rate, p['ht'] * rate], ['Material och komponenter' if sv else 'Material and components', '', '', p['mtrl']],
-                 ['Summa' if sv else 'Total', p['hd'] + p['hm'] + p['ht'], '', (p['hd'] + p['hm'] + p['ht']) * rate + p['mtrl']]]
+    rate = RATE
+    mtrl = int(round(p['price'] * 0.10, -2))
+    def calc_rows(hd, hm, ht, mt):
+        return [['Aktivitet', 'Timmar', 'Timkostnad', 'Kostnad'] if sv else ['Activity', 'Hours', 'Rate', 'Cost'],
+                ['Konstruktion' if sv else 'Design', hd, rate, hd * rate], ['Tillverkning' if sv else 'Manufacturing', hm, rate, hm * rate],
+                ['Provning' if sv else 'Tryout', ht, rate, ht * rate], ['Material och komponenter' if sv else 'Material and components', '', '', mt],
+                ['Summa' if sv else 'Total', hd + hm + ht, '', (hd + hm + ht) * rate + mt]]
+    cost_rows = calc_rows(p['hd'], p['hm'], p['ht'], mtrl)
     put(at('quote', ('Kalkyl_%s.xlsx' if sv else 'Cost calculation %s.xlsx') % no), xlsx([('Kalkyl' if sv else 'Calculation', cost_rows)]), tq)
     qlines = [('Offertnummer: Q-%s' if sv else 'Quotation no: Q-%s') % no, ('Datum: %s' if sv else 'Date: %s') % tq.strftime('%Y-%m-%d'), ('Kund: %s' if sv else 'Customer: %s') % p['cust'], '',
               ('Verktyg: %s för %s %s' if sv else 'Tool: %s for %s %s') % (p['typ'], p['pno'], p['name'] if sv else p['en']),
@@ -341,9 +348,9 @@ def project(p):
     put(at('order', ('Orderbekräftelse %s.pdf' if sv else 'Order confirmation %s.pdf') % no),
         pdf('Orderbekräftelse' if sv else 'Order confirmation', [('Ordernummer: PO-%d' if sv else 'Purchase order: PO-%d') % (40000 + int(no[-3:])), ('Kund: %s' if sv else 'Customer: %s') % p['cust'],
             ('Verktyg %s enligt offert Q-%s' if sv else 'Tool %s according to quotation Q-%s') % (no, no), ('Ordervärde: %s SEK' if sv else 'Order value: %s SEK') % format(p['price'], ',').replace(',', ' '),
-            ('Leverans vecka %d' if sv else 'Delivery week %d') % ((to.isocalendar()[1] + 14) % 52 + 1)]), to)
-    put(at('order', 'Tidplan %s.xlsx' % no if sv else 'Time plan %s.xlsx' % no), xlsx([('Tidplan', [['Aktivitet', 'Start', 'Klar'], ['Konstruktion', days(to, 3).date().isoformat(), days(to, 30).date().isoformat()],
-                                                                 ['Tillverkning', days(to, 31).date().isoformat(), days(to, 75).date().isoformat()], ['Provning', days(to, 76).date().isoformat(), days(to, 92).date().isoformat()],
+            ('Datum: %s' if sv else 'Date: %s') % to.strftime('%Y-%m-%d'), ('Leverans vecka %d' if sv else 'Delivery week %d') % days(to, 98).isocalendar()[1]]), to)
+    put(at('order', 'Tidplan %s.xlsx' % no if sv else 'Time plan %s.xlsx' % no), xlsx([('Tidplan', [['Aktivitet', 'Start', 'Klar'], ['Konstruktion', days(to, 3).date().isoformat(), days(to, 52).date().isoformat()],
+                                                                 ['Tillverkning', days(to, 53).date().isoformat(), days(to, 76).date().isoformat()], ['Provning', days(to, 77).date().isoformat(), days(to, 94).date().isoformat()],
                                                                  ['Leverans', days(to, 98).date().isoformat(), days(to, 98).date().isoformat()]])]), to)
     # design
     tdz = days(t0, 40)
@@ -370,7 +377,7 @@ def project(p):
            [13, ('Typskylt %s' if sv else 'Name plate %s') % no, 1, '', '', '']]
     put(at('design', ('Stycklista_%s.xlsx' if sv else 'BOM %s.xlsx') % no), xlsx([('Stycklista' if sv else 'BOM', bom)]), days(tdz, 26))
     put(at('design', ('Konstruktionsgenomgång %s.docx' if sv else 'Design review %s.docx') % no),
-        docx('Konstruktionsgenomgång' if sv else 'Design review', ['Verktyg %s, %s för %s.' % (no, p['typ'], p['cust']), 'Deltagare: %s, verktygsmakare, kundens beredare.' % p['designer'],
+        docx('Konstruktionsgenomgång' if sv else 'Design review', ['Verktyg %s, %s för %s.' % (no, p['typ'], p['cust']), ('Konstruktör: %s' if sv else 'Designer: %s') % p['designer'], 'Deltagare: %s, verktygsmakare, kundens beredare.' % p['designer'],
              'Bandlayout rev B godkänd. Klippspalt vald efter materialets hållfasthet. Slitdelar är standardkomponenter.' if sv else 'Strip layout rev B approved. Cutting clearance chosen for the material strength.']), days(tdz, 27))
     if not reached('build'):
         return
@@ -392,7 +399,7 @@ def project(p):
         when = days(tt, (loop - 1) * 12)
         put(at('tryout', ('Provningsprotokoll_%s_T%d.docx' if sv else 'Tryout report %s T%d.docx') % (no, loop)),
             docx(('Provningsprotokoll T%d' if sv else 'Tryout report T%d') % loop, [('Verktyg %s. Provning %d, datum %s.' if sv else 'Tool %s. Tryout %d, date %s.') % (no, loop, when.date().isoformat()),
-                 ('Press: 250 t excenterpress. Material %s %.1f mm.' if sv else 'Press: 250 t mechanical press. Material %s %.1f mm.') % (p['mat'], p['t'])], rows), when)
+                 'Press: %s' % ('P2 Excenter 250 t' if p['kn'] < 1200 else 'P3 Excenter 400 t'), 'Material %s %.1f mm.' % (p['mat'], p['t'])], rows), when)
         put(at('tryout', ('Mätprotokoll_%s_T%d.xlsx' if sv else 'Measurement report %s T%d.xlsx') % (no, loop)),
             xlsx([('Mätning %s T%d' % (no, loop), [['Mått', 'Nominellt', 'Tol +', 'Tol -', 'Uppmätt', 'OK'], ['Längd', 120.0, 0.2, 0.2, 120.0 + 0.02 * loop + 0.001 * int(no[-2:]), 'Ja'], ['Vinkel', 90.0, 0.5, 0.5, 90.0 + (1.4 if loop < p['loops'] else 0.2), 'Nej' if loop < p['loops'] else 'Ja'],
                               ['Hål Ø5', 5.0, 0.1, 0.0, 5.04, 'Ja']])]), days(when, 1))
@@ -402,8 +409,11 @@ def project(p):
     ta = days(tt, p['loops'] * 12 + 6)
     put(at('deliver', ('Godkännande_%s.pdf' if sv else 'Approval %s.pdf') % no), pdf('Verktygsgodkännande' if sv else 'Tool approval', [('Verktyg %s godkänt av kund %s.' if sv else 'Tool %s approved by customer %s.') % (no, p['cust']),
         ('Datum: %s' if sv else 'Date: %s') % ta.date().isoformat(), ('Utfallsprov godkänt, PPAP nivå 3.' if sv else 'Initial sample approved, PPAP level 3.')]), ta)
-    put(at('deliver', ('Ställkort_%s.pdf' if sv else 'Setup sheet %s.pdf') % no), pdf('Ställkort' if sv else 'Setup sheet', [('Verktyg %s' % no), ('Press: 250 t' if p['kn'] < 1200 else 'Press: 400 t'), ('Slutenhöjd: 412 mm' if sv else 'Shut height: 412 mm'),
+    put(at('deliver', ('Ställkort_%s.pdf' if sv else 'Setup sheet %s.pdf') % no), pdf('Ställkort' if sv else 'Setup sheet', [('Verktyg %s' % no), ('Press: P2 Excenter 250 t' if p['kn'] < 1200 else 'Press: P3 Excenter 400 t'), ('Slutenhöjd: 412 mm' if sv else 'Shut height: 412 mm'),
         ('Matning: %d mm' if sv else 'Pitch: %d mm') % p['pitch'], ('Slagtal: 45 slag/min' if sv else 'Stroke rate: 45 strokes/min'), ('Smörjning: stansolja' if sv else 'Lubrication: stamping oil')]), ta)
+    if no in ACTUAL:
+        hd, hm, ht, mt = ACTUAL[no]
+        put(at('quote', ('Efterkalkyl_%s.xlsx' if sv else 'Post calculation %s.xlsx') % no), xlsx([('Efterkalkyl' if sv else 'Post calculation', calc_rows(hd, hm, ht, mt))]), days(ta, 20))
     if not reached('production'):
         return
     log = [['Datum', 'Slagräknare', 'Typ', 'Komponent', 'Orsak', 'Åtgärd', 'Stopptid (h)', 'Kostnad']]
@@ -419,16 +429,16 @@ def project(p):
 
 def loose():
     # quotations that never became orders, kept as loose files
-    lost = [('Q24-031', 'Hållare', 'Delta Appliance AB', 'DA-4410', 'l_bracket.step', 'DC01', 2.0, 372000, d(2024, 2, 12), True, 6, 114, 64),
-            ('Q24-044', 'Stag', 'Epsilon Furniture AB', 'EF-2290', 'z_bracket.step', 'S355MC', 1.5, 334000, d(2024, 10, 7), False, 5, 132, 54),
-            ('Q24-052', 'Fäste', 'Beta Automotive AB', 'BA-6177', 'u-channel.step', 'DP980', 2.0, 688000, d(2024, 11, 4), True, 9, 138, 52)]
-    for (qn, name, cust, pno, sample, mat, t, price, when, is_lost, st, sw, pitch) in lost:
+    lost = [('Q24-031', 'Hållare', 'Delta Appliance AB', 'DA-4410', 'l_bracket.step', 'DC01', 2.0, 372000, d(2024, 2, 12), True, 6, 114, 64, (110, 330, 40)),
+            ('Q24-044', 'Stag', 'Epsilon Furniture AB', 'EF-2290', 'z_bracket.step', 'S355MC', 1.5, 334000, d(2024, 10, 7), False, 5, 132, 54, (100, 300, 36)),
+            ('Q24-052', 'Fäste', 'Beta Automotive AB', 'BA-6177', 'u-channel.step', 'DP980', 2.0, 688000, d(2024, 11, 4), True, 9, 138, 52, (200, 640, 75))]
+    for (qn, name, cust, pno, sample, mat, t, price, when, is_lost, st, sw, pitch, (hd, hm, ht)) in lost:
         base = 'Offerter 2024/' + ('Förlorade/' if is_lost else '')
         put(base + 'Offert_%s_%s_%s.pdf' % (qn, cust.split()[0], name), pdf('Offert', ['Offertnummer: %s' % qn, 'Datum: %s' % when.date().isoformat(), 'Kund: %s' % cust, '', 'Verktyg: Följdverktyg för %s %s' % (pno, name),
             'Material: %s, %.1f mm' % (mat, t), 'Antal steg: %d' % st, 'Bandbredd %d mm, matning %d mm' % (sw, pitch), '', 'Pris: %s SEK exkl. moms' % format(price, ',').replace(',', ' '), 'Leveranstid: 16 veckor efter order']), when)
         put(base + '%s_%s.step' % (qn, pno), step(sample, '%s %s' % (pno, name)), days(when, -3))
-        put(base + 'Kalkyl %s.xlsx' % qn, xlsx([('Kalkyl', [['Aktivitet', 'Timmar', 'Timpris', 'Kostnad'], ['Konstruktion', 110, 950, 104500], ['Tillverkning', 330, 950, 313500], ['Provning', 40, 950, 38000],
-                                                           ['Material och komponenter', '', '', price * 0.22], ['Summa', 480, '', 456000 + price * 0.22]])]), when)
+        put(base + 'Kalkyl %s.xlsx' % qn, xlsx([('Kalkyl', [['Aktivitet', 'Timmar', 'Timkostnad', 'Kostnad'], ['Konstruktion', hd, RATE, hd * RATE], ['Tillverkning', hm, RATE, hm * RATE], ['Provning', ht, RATE, ht * RATE],
+                                                           ['Material och komponenter', '', '', int(price * 0.10)], ['Summa', hd + hm + ht, '', (hd + hm + ht) * RATE + int(price * 0.10)]])]), when)
         if is_lost:
             put(base + 'SV Offert %s.eml' % qn, eml('inkop@%s.example' % cust.split()[0].lower(), 'offert@demoverktyg.example', 'SV: Offert %s' % qn, days(when, 20),
                                                  'Hej,\n\nTack för offerten %s. Vi har tyvärr valt en annan leverantör den här gången, priset var avgörande.\n\nMvh Inköp' % qn), days(when, 20))
